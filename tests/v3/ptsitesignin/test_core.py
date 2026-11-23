@@ -650,17 +650,26 @@ class CoreRegressionTests(unittest.TestCase):
             {"url": "https://signin.example.test/", "cookie": "c=1"},
             {"engine": "playwright", "path": "/index.php"}))
 
-    def test_tangpt_turnstile_and_playlet_image_rules(self):
+    def test_tangpt_form_and_playlet_image_rules(self):
         for core in CORES:
             with self.subTest(core=core.__name__):
                 tangpt = core.resolve_rule(
                     {"url": "https://www.tangpt.top/", "cookie": "c=1"}, {})
-                self.assertEqual(tangpt["engine"], "browserless")
-                self.assertEqual(tangpt["mode"], "cloudflare")
+                self.assertEqual(tangpt["engine"], "http")
+                self.assertEqual(tangpt["method"], "POST")
                 self.assertEqual(tangpt["path"], "/attendance.php")
-                self.assertEqual(tangpt["submit_method"], "auto")
-                self.assertIn("验证图片", tangpt["pending_keywords"])
-                self.assertEqual(tangpt["solve_count"], 1)
+                self.assertIn("attendance.php", tangpt["submit_selector"])
+                self.assertIn("签到成功", tangpt["success_keywords"])
+                self.assertIn("签到已得", tangpt["already_keywords"])
+                pending = ('<html><body><a href="logout.php">退出</a>'
+                           '<form action="attendance.php" method="post">'
+                           '<input type="submit" value="立即签到"></form></body></html>')
+                self.assertEqual(core.classify(pending, tangpt).status, "failed")
+                done = ('<html><body><a href="logout.php">退出</a>'
+                        '<div>签到成功，本次签到获得 15000 个魔力值</div></body></html>')
+                self.assertEqual(core.classify(done, tangpt).status, "success")
+                signed = '<html><body>[签到已得15000, 补签卡: 283]</body></html>'
+                self.assertEqual(core.classify(signed, tangpt).status, "already")
 
                 playlet = core.resolve_rule(
                     {"url": "https://playlet.cc/", "cookie": "c=1"}, {})

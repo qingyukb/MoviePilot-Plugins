@@ -12,25 +12,18 @@ from typing import Any, Dict
 DEFAULT_RULES: Dict[str, Dict[str, Any]] = {
     # ---- 以下为需要浏览器交互的站点预设（来自 captchasignin 参考实现）----
     # ---- 不可躺 / PlayLet：NexusPHP 签到页 ----
-    # 不可躺使用页内 Turnstile；PlayLet 使用图片验证码。
-    # 两者都通过 Browserless 在真实页面中完成验证后提交 attendance.php。
+    # 不可躺新版只有普通 POST 签到表单；PlayLet 仍使用图片验证码 + Browserless。
     "tangpt.top": {
-        "engine": "browserless",
-        "mode": "cloudflare",
+        # 新版签到页只有一个「立即签到」按钮，action=/attendance.php，无验证码。
+        "engine": "http",
+        "method": "POST",
         "path": "/attendance.php",
-        "preflight_path": "/attendance.php",
-        "submit_method": "auto",
-        "auto_wait": 30000,
-        "cloudflare_wait": 15,
-        "solve_count": 1,
-        "solve_timeout": 40000,
-        "wait": 15000,
-        "verify_success_path": "/attendance.php",
-        "verify_wait": 15000,
-        "success_keywords": ["签到成功", "簽到成功", "本次签到获得", "本次簽到獲得"],
-        "already_keywords": ["今天已经签到", "今日已签到", "已经签到", "今天已签到",
-                             "今日已簽到", "已經簽到"],
-        "pending_keywords": ["验证图片", "驗證圖片", "立即签到", "立即簽到"],
+        "submit_selector": "form[action*='attendance.php'] input[type='submit']",
+        "submit_method": "dom_click",
+        "success_keywords": ["签到成功", "簽到成功"],
+        "already_keywords": ["签到已得", "今日已签到", "今天已签到", "已经签到",
+                             "已签到", "已簽到", "请不要重复签到"],
+        "strict_status_keywords": True,
     },
     "naturept.top": {
         # 自然：NexusPHP 图片验证码签到。站点模块优先；模块 OCR 不可用时回退 Browserless。
