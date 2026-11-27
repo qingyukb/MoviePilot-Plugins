@@ -3,7 +3,7 @@
     "name": "PT站点签到",
     "description": "PT 站点自动签到，支持 Cookie 登录并读取最近动向；验证码或 Cloudflare 可按规则改用浏览器。",
     "labels": "站点,签到",
-    "version": "2.1.13",
+    "version": "2.1.14",
     "icon": "https://raw.githubusercontent.com/qingyukb/MoviePilot-Plugins/main/icons/ptsignin.png",
     "author": "qingyukb",
     "level": 2,
@@ -11,6 +11,7 @@
     "v2": true,
     "system_version": ">=2.0.0",
     "history": {
+      "v2.1.14": "新增 PTZone 签到规则；Sunny 改走新版 API；请求 UA 按站点、站点默认、全局默认依次解析。",
       "v2.1.13": "躺平签到适配新版 NexusPHP 表单，改为直接 POST attendance.php 并识别签到奖励。",
       "v2.1.12": "U2 恢复 HTTP 模块，补齐历史表单过滤、当天完成提示与提交后两次回读确认。",
       "v2.1.11": "U2 改走本机 Playwright，并增加执行状态与成功日志。",
@@ -19,8 +20,7 @@
       "v2.1.8": "修复 PlayLet 误报，新增自然图片验证码签到。",
       "v2.1.7": "修复 OpenCD 提交、失败重试和最近动向，优化配置页与 SDK。",
       "v2.1.6": "图片验证码统一原生点击，增加重试与等待。",
-      "v2.1.4": "修复 Browserless 空响应异常。",
-      "v2.1.3": "新增可鲁可撸，修复海胆之家与好多油状态识别。"
+      "v2.1.4": "修复 Browserless 空响应异常。"
     },
     "v3": false
   },

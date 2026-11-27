@@ -83,16 +83,18 @@ class SignContext:
                 pass
 
     def get(self, url: str, **kwargs):
+        timeout = kwargs.pop("timeout", self.timeout)
         try:
-            return self._session().get(url, timeout=self.timeout, allow_redirects=True,
+            return self._session().get(url, timeout=timeout, allow_redirects=True,
                                        proxies=self.proxies, **kwargs)
         except Exception:
             return None
 
     def post(self, url: str, data=None, json_body=None, headers=None, **kwargs):
+        timeout = kwargs.pop("timeout", self.timeout)
         try:
             return self._session().post(url, data=data, json=json_body, headers=headers,
-                                        timeout=self.timeout, allow_redirects=True,
+                                        timeout=timeout, allow_redirects=True,
                                         proxies=self.proxies, **kwargs)
         except Exception:
             return None

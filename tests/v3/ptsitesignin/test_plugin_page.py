@@ -370,6 +370,26 @@ class PagePluginTests(unittest.TestCase):
                 self.assertEqual(call_map[(1, 2, 3, 4, 5)], 5)
                 self.assertEqual(call_map[(6, 7, 8)], 2)
 
+    def test_site_request_ua_resolution(self):
+        global_ua = "Mozilla/5.0 GlobalUA"
+        default_ua = "MoviePilot/DefaultUA"
+        for module in PLUGINS:
+            with self.subTest(plugin=module.__name__):
+                cls = module.PTSiteSignIn
+                with mock.patch.object(cls, "_ua_settings",
+                                       return_value=(global_ua, default_ua)):
+                    self.assertEqual(cls._site_request_ua({"ua": "SiteUA/1.0"}),
+                                     "SiteUA/1.0")
+                    self.assertEqual(cls._site_request_ua({"ua": ""}), global_ua)
+                    self.assertEqual(cls._site_request_ua({"ua": default_ua}), global_ua)
+                    site = {"name": "示例", "ua": ""}
+                    resolved = cls._with_site_ua(site)
+                    self.assertEqual(resolved["ua"], global_ua)
+                    self.assertEqual(site["ua"], "")
+                with mock.patch.object(cls, "_ua_settings",
+                                       return_value=("", default_ua)):
+                    self.assertEqual(cls._site_request_ua({"ua": ""}), default_ua)
+
     def test_signin_logs_start_and_success(self):
         site = {"id": 1, "name": "日志站", "url": "https://logging.example/",
                 "cookie": "c=1"}

@@ -638,11 +638,12 @@ class CoreRegressionTests(unittest.TestCase):
         self.assertEqual(result.status, "already")
         self.assertIn("获得405个憨豆", result.message)
 
-    def test_playwright_engine_presets(self):
-        # SUNNYPT 是 Next.js：改用本机 Playwright（IP 与家宽一致）
+    def test_sunny_api_rule_preset(self):
+        # SUNNYPT 新版由专用 API 模块签到，规则引擎只负责分组和状态文案。
         url = "https://sunnypt.top/"
         rule = self.core.resolve_rule({"url": url, "cookie": "c=1"}, {})
-        self.assertEqual(rule["engine"], "playwright", url)
+        self.assertEqual(rule["engine"], "http", url)
+        self.assertIsNotNone(self.core.site_module_for(url))
 
     def test_playwright_sign_without_helper(self):
         # 本机没有 Playwright 时返回 None，交给上层换引擎（不报错、不误判）
@@ -724,6 +725,25 @@ class CoreRegressionTests(unittest.TestCase):
         self.assertIn("WAF", result.message)
         self.assertTrue(self.core.cloudflare_pending(waf))
 
+    def test_ptzone_post_rule(self):
+        for core in CORES:
+            with self.subTest(core=core.__name__):
+                rule = core.resolve_rule(
+                    {"url": "https://www.ptzone.xyz/", "cookie": "c=1"}, {})
+                self.assertEqual(rule["engine"], "http")
+                self.assertEqual(rule["method"], "POST")
+                self.assertEqual(rule["path"], "/attendance.php")
+                self.assertIn("attendance.php", rule["submit_selector"])
+                pending = ('<html><body><a href="logout.php">退出</a>'
+                           '<form action="attendance.php" method="post">'
+                           '<input type="submit" value="立即签到"></form></body></html>')
+                self.assertEqual(core.classify(pending, rule).status, "failed")
+                success = ('<html><body><a href="logout.php">退出</a>'
+                           '<div>签到成功，本次签到获得 10 魔力值</div></body></html>')
+                self.assertEqual(core.classify(success, rule).status, "success")
+                already = '<html><body>今日已签到，请不要重复签到</body></html>'
+                self.assertEqual(core.classify(already, rule).status, "already")
+
     def test_ttg_and_hdkyl_presets(self):
         # TTG：首页有绿色「已签到」就是签过了，否则取 token POST /signed.php（HTTP 就能签）
         ttg = self.core.resolve_rule({"url": "https://totheglory.im/", "cookie": "c=1"}, {})
@@ -757,29 +777,16 @@ class CoreRegressionTests(unittest.TestCase):
         self.assertIn('avatar', submit)
         self.assertIn('立即签到', submit)
 
-    def test_sunnypt_attendance_page_preset(self):
-        # SUNNYPT：站点自带签到页 /user/attendance，不用再点头像菜单
-        rule = self.core.resolve_rule({"url": "https://sunnypt.top/", "cookie": "c=1"}, {})
-        self.assertEqual(rule["engine"], "playwright")
+    def test_sunnypt_api_rule_and_module(self):
+        rule = self.core.resolve_rule(
+            {"url": "https://sunnypt.top/", "cookie": "c=1"}, {})
+        self.assertEqual(rule["engine"], "http")
         self.assertEqual(rule["path"], "/user/attendance")
-        self.assertEqual(rule["submit_text"], "立即签到")
-        self.assertEqual(rule["submit_method"], "dom_click")
-        # 已签到的页面（今日签到已完成 / 今日已签到）：成功或已签到都表示今天签过了，都算通过
-        signed = ("<html><body>签到日历<div>今日签到已完成</div>"
-                  "<div>本次获得 12 魔力，已连续签到 3 天</div>"
-                  "<button disabled>今日已签到</button></body></html>")
-        self.assertIn(self.core.classify(signed, rule).status, {"success", "already"})
-        # 点完页面出现「今日签到已完成 / 本次获得 12 魔力」→ 本次签到成功
-        clicked = self.core.classify(
-            "<html><body>今日签到已完成，本次获得 12 魔力</body></html>", rule)
-        self.assertEqual(clicked.status, "success")
-        self.assertIn("12 魔力", self.core.extract_bonus("本次获得 12 魔力", rule))
-        # 点到但页面没变化（比如点的是灰色「今日已签到」按钮）→ 不能算签到成功
-        self.assertFalse(rule.get("success_on_click"))
-        stale = self.core.classify(
-            "<html><body>一键完成今日签到，也可以查看记录或补签</body></html>", rule)
-        self.assertNotEqual(stale.status, "success")
-        self.assertIsNone(self.core.judge_after_click(rule, True, "<html><body>无变化</body></html>"))
+        module = self.core.site_module_for("https://www.sunnypt.top/")
+        self.assertIsNotNone(module)
+        self.assertEqual(module.site_url, "sunnypt.top")
+        self.assertTrue(module.authoritative)
+        self.assertTrue(module.signin_is_login)
 
     def test_hhanclub_success_on_click(self):
         # 憨憨点完没有任何提示，只有按钮变「已领取」：点到就算成功，没点到交给文案判定

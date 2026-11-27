@@ -308,6 +308,19 @@ DEFAULT_RULES: Dict[str, Dict[str, Any]] = {
         "success_keywords": ["签到成功"],
         "already_keywords": ["今日已签到", "今天已签到", "已签到"],
     },
+    # ---- PTZone（ptzone.xyz）：attendance.php 必须 POST，GET 只展示签到页 ----
+    "ptzone.xyz": {
+        "engine": "http",
+        "method": "POST",
+        "path": "/attendance.php",
+        "submit_selector": "form[action*='attendance.php'] input[type='submit'], input[type='submit']",
+        "submit_method": "dom_click",
+        "success_keywords": ["签到成功", "簽到成功", "签到完成", "簽到完成",
+                             "打卡成功", "领取成功", "領取成功"],
+        "already_keywords": ["今日已签到", "今天已签到", "已经签到", "已签到", "已簽到",
+                             "请不要重复签到", "請不要重複簽到", "无需重复签到"],
+        "strict_status_keywords": True,
+    },
     # ---- Hares（club.hares.top）：attendance.php?action=sign 返回 JSON ----
     "hares.top": {
         "engine": "http",
@@ -472,29 +485,14 @@ DEFAULT_RULES: Dict[str, Dict[str, Any]] = {
         "success_keywords": ["签到成功", "签到完成", "领取成功"],
         "already_keywords": ["签到已得", "今日已签到", "已经签到", "请不要重复签到"],
     },
-    # ---- SUNNYPT（sunnypt.top）：站点自带签到页 /user/attendance（Next.js + JSON API） ----
-    # 头像菜单里的「每日签到」只是跳这个页面，不用再点菜单；
-    # 已签到时页面上是「今日签到已完成 … 已连续签到 N 天」，按钮变灰的「今日已签到」。
+    # ---- SUNNYPT（sunnypt.top）：新版前端签到入口已移除，由 sites/sunnypt.py
+    # 先用 Cookie 换取会话 accessToken，再调用 api.sunnypt.top 的签到接口。 ----
     "sunnypt.top": {
-        # 本机浏览器打开签到页：与手动操作同一 IP，避免站点侧异常校验
-        "engine": "playwright",
+        "engine": "http",
         "method": "GET",
         "path": "/user/attendance",
-        "submit_method": "dom_click",
-        "submit_selector": "button, [role='button'], a",
-        # 未签到时按钮是「立即签到」，已签到时是灰的「今日已签到」——用完整的四个字更精准
-        "submit_text": "立即签到",
-        # Cookie 失效时站点会 302 到 /auth/sign-in?shouldClearAuth=true：
-        # core 的 login_page() 已能识别，会直接报「Cookie 可能失效」而不是误报签到失败
-        # 站点是 Next.js + WebSocket 推状态：点完页面要等接口/推送回来才变成「今日签到已完成」，
-        # 所以多留一点时间再读快照（8 秒）
-        "wait": 8000,
-        # 不能用「点到就算成功」：已签到时按钮是灰的「今日已签到」，照样能被点到，
-        # 于是天天误报签到成功。这里改成看页面状态：
-        # 点之前就有「今日已签到」= 已签到（插件会先探一次，不会瞎点）；
-        # 点之后出现「今日签到已完成 / 已连续签到 N 天」= 本次签到成功。
-        "success_keywords": ["本次获得", "签到成功"],
-        "already_keywords": ["今日已签到", "今日签到已完成", "已连续签到", "已签到"],
+        "success_keywords": ["签到成功"],
+        "already_keywords": ["今日已签到", "今日签到已完成", "已连续签到"],
     },
     # ---- 海棠PT（htpt.cc）：/attendance.php 的「每日签到」日历，点按钮签到 ----
     # 已签到时页面直接写「今日已签到 ✓（连续 N 天，今日获得 X 魔力值）」，没有表单；

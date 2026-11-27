@@ -204,7 +204,7 @@ class PTSiteSignIn(_PluginBase):
     plugin_name = "PT站点签到"
     plugin_desc = ("PT 站点自动签到，支持 Cookie 登录并读取最近动向；验证码或 Cloudflare 可按规则改用浏览器。")
     plugin_icon = "signin.png"
-    plugin_version = "3.1.13"
+    plugin_version = "3.1.14"
     plugin_author = "qingyukb"
     author_url = "https://blog.qyus.cn"
     plugin_config_prefix = "ptsignin_"
@@ -759,6 +759,45 @@ class PTSiteSignIn(_PluginBase):
                             "username", "user", "account", "password", "passwd", "pwd")}
 
     @staticmethod
+    def _ua_settings() -> Tuple[str, str]:
+        """读取宿主站点默认 UA 与全局默认 UA；读取不到时返回空字符串。"""
+        for module_name in ("app.sdk.config", "app.core.config", "app.core.settings",
+                            "app.core.config.base"):
+            try:
+                module = importlib.import_module(module_name)
+            except Exception:
+                continue
+            holder = getattr(module, "settings", None) or getattr(module, "config", None)
+            if holder is None:
+                continue
+            configured = str(getattr(holder, "SITE_USER_AGENT", "") or "").strip()
+            default = str(getattr(holder, "USER_AGENT", "") or "").strip()
+            if configured or default:
+                return configured, default
+        return "", ""
+
+    @classmethod
+    def _site_request_ua(cls, info: Mapping[str, Any]) -> str:
+        """按站点配置、站点默认 UA、全局默认 UA 的顺序解析请求 UA。"""
+        site_ua = str(info.get("ua") or "").strip()
+        configured, default = cls._ua_settings()
+        if site_ua and site_ua != default:
+            return site_ua
+        return configured or site_ua or default
+
+    @classmethod
+    def _with_site_ua(cls, info: Dict[str, Any]) -> Dict[str, Any]:
+        """为签到和登录请求补齐 UA，且不改动调用方传入的站点字典。"""
+        if not info:
+            return info
+        resolved = cls._site_request_ua(info)
+        if not resolved or str(info.get("ua") or "").strip() == resolved:
+            return info
+        copied = dict(info)
+        copied["ua"] = resolved
+        return copied
+
+    @staticmethod
     def _site_id(info: Dict[str, Any]) -> Optional[int]:
         """返回正整数站点 ID；字段异常时按未选择处理。"""
         try:
@@ -946,6 +985,7 @@ class PTSiteSignIn(_PluginBase):
         :return: 统一签到结果
         """
         site_name = str(info.get("name") or info.get("url") or "未知站点")
+        info = self._with_site_ua(info)
         guard = self._site_guard(info, run_id, allowed_site_ids, "签到")
         if guard:
             logger.debug(f"PT站点签到：{site_name} 跳过（{guard}）")
@@ -1177,6 +1217,7 @@ class PTSiteSignIn(_PluginBase):
         :return: 统一登录结果
         """
         site_name = str(info.get("name") or info.get("url") or "未知站点")
+        info = self._with_site_ua(info)
         guard = self._site_guard(info, run_id, allowed_site_ids, "仅登录")
         if guard:
             logger.debug(f"PT站点签到：{site_name} 跳过（{guard}）")
