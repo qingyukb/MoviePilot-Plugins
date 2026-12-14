@@ -25,7 +25,7 @@ ATTR_RE = re.compile(r"""([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*
 IMG_RE = re.compile(r"""<img\b[^>]*src\s*=\s*["']([^"']*image\.php[^"']*)["']""", re.IGNORECASE)
 CAPTCHA_NAME_RE = re.compile(r"(imagestring|code|captcha|verify|seccode)", re.IGNORECASE)
 BONUS_RE = re.compile(r"本次签到获得\s*([\d,]+)\s*个魔力值")
-HOSTS = ("naturept.top",)
+HOSTS = ("naturept.top", "yinghuapt.top")
 
 
 def _decode(response: Any) -> str:

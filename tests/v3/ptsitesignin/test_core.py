@@ -700,6 +700,16 @@ class CoreRegressionTests(unittest.TestCase):
                 self.assertTrue(nature["require_absent_for_success"])
                 self.assertEqual(nature["absent_keywords"], ["立即签到"])
 
+                yinghua = core.resolve_rule(
+                    {"url": "https://pt.yinghuapt.top/", "cookie": "c=1"}, {})
+                self.assertEqual(yinghua["engine"], "browserless")
+                self.assertEqual(yinghua["mode"], "image")
+                self.assertEqual(yinghua["path"], "/attendance.php")
+                self.assertIn("imagestring", yinghua["captcha_input_selector"])
+                self.assertTrue(yinghua["require_absent_for_success"])
+                self.assertIsNotNone(core.site_module_for(
+                    "https://pt.yinghuapt.top/attendance.php"))
+
                 kelu = core.resolve_rule(
                     {"url": "https://our.kelu.one/", "cookie": "c=1"}, {})
                 self.assertEqual(kelu["engine"], "browserless")
@@ -2839,6 +2849,7 @@ class NexusCaptchaModuleTests(unittest.TestCase):
         module = self._module()
         self.assertFalse(module.NexusCaptcha.match("https://our.kelu.one/"))
         self.assertTrue(module.NexusCaptcha.match("https://naturept.top/attendance.php"))
+        self.assertTrue(module.NexusCaptcha.match("https://pt.yinghuapt.top/attendance.php"))
         self.assertFalse(module.NexusCaptcha.match("https://other.example/"))
 
     def test_already_signed(self):
