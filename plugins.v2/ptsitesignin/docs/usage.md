@@ -46,7 +46,7 @@ https://github.com/qingyukb/MoviePilot-Plugins
 
 - 观众、不可躺（tangpt.top）、PlayLet（playlet.cc）、可鲁可撸（our.kelu.one）、自然（naturept.top）
 - 海胆之家（haidan.cc）、HDWing（hdwing.org）、好多油/HDU（pt.hdupt.com、pt.upxin.net）
-- 高清视界（hdarea.club）、YemaPT（yemapt.org）、ColaPT（colapt.com）
+- 高清视界（hdarea.club）、StageAbove（stageabove.top）、YemaPT（yemapt.org）、ColaPT（colapt.com）
 - 52PT、U2、瓷器、好学（hxpt.org）、RousiPro（rousi.pro）、彩虹岛、AGSVPT
 - 学校、憨憨、红豆饭、PT时间、皇后（open.cd）、SUNNYPT、TTG、HDKylin、LuckPT 等
 

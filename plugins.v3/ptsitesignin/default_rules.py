@@ -11,6 +11,14 @@ from typing import Any, Dict
 
 DEFAULT_RULES: Dict[str, Dict[str, Any]] = {
     # ---- 以下为需要浏览器交互的站点预设（来自 captchasignin 参考实现）----
+    # ---- StageAbove（stageabove.top）：新版 API 签到，Cookie Token + PoW/验证码 ----
+    "stageabove.top": {
+        "engine": "http",
+        "method": "GET",
+        "path": "/api/checkin",
+        "success_keywords": ["签到成功"],
+        "already_keywords": ["今日已签到"],
+    },
     # ---- 不可躺 / PlayLet：NexusPHP 签到页 ----
     # 不可躺新版只有普通 POST 签到表单；PlayLet 仍使用图片验证码 + Browserless。
     "tangpt.top": {

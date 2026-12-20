@@ -141,6 +141,15 @@ class SignContext:
         return ""
 
 
+    def ocr_bytes(self, data: bytes) -> str:
+        """识别接口返回的验证码图片字节，不依赖图片 URL。"""
+        if not data:
+            return ""
+        text = self._ocr_via_moviepilot(data)
+        if text:
+            return text
+        return self._ocr_via_ddddocr(data)
+
     @staticmethod
     def _clean(text: Any) -> str:
         """去掉识别结果里的空白与常见噪声字符。"""
