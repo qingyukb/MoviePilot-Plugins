@@ -219,7 +219,7 @@ class PTSiteSignIn(_PluginBase):
     plugin_name = "PT站点签到"
     plugin_desc = ("PT 站点自动签到，支持 Cookie 登录并读取最近动向；验证码或 Cloudflare 可按规则改用浏览器。")
     plugin_icon = "signin.png"
-    plugin_version = "2.1.16"
+    plugin_version = "2.1.17"
     plugin_author = "qingyukb"
     author_url = "https://blog.qyus.cn"
     plugin_config_prefix = "ptsignin_"
@@ -245,6 +245,8 @@ class PTSiteSignIn(_PluginBase):
     _browserless_token4 = ""
     _browserless_timeout = 100
     _site_rules = ""
+    _stageabove_username = ""
+    _stageabove_password = ""
     _read_activity = True
     _run_once = False
     _run_once_timer: Optional[Timer] = None
@@ -285,6 +287,8 @@ class PTSiteSignIn(_PluginBase):
         self._browserless_token4 = str(config.get("browserless_token4") or "").strip()
         self._browserless_timeout = max(15, min(int(config.get("browserless_timeout") or 100), 300))
         self._site_rules = str(config.get("site_rules") or "")
+        self._stageabove_username = str(config.get("stageabove_username") or "").strip()
+        self._stageabove_password = str(config.get("stageabove_password") or "")
         self._read_activity = True
         run_once = bool(config.get("run_once", False))
         self._run_once = run_once
@@ -365,6 +369,8 @@ class PTSiteSignIn(_PluginBase):
             "browserless_token3": self._browserless_token3,
             "browserless_token4": self._browserless_token4,
             "browserless_timeout": self._browserless_timeout,
+            "stageabove_username": self._stageabove_username,
+            "stageabove_password": self._stageabove_password,
             "site_rules": self._site_rules,
             "run_once": self._run_once,
         }
@@ -460,9 +466,13 @@ class PTSiteSignIn(_PluginBase):
         except Exception:
             sites = []
         # 第一个选项是哨兵值 all：等于「全部站点，且自动包含以后新增的站点」
+        stageabove_site = next((site for site in sites if self._is_stageabove_site(site)), None)
+        stageabove_site_id = str(getattr(stageabove_site, "id", "") or "")
+
         def has_auth(site: Any) -> bool:
-            return any(str(getattr(site, field, None) or "").strip()
-                       for field in ("cookie", "apikey", "token"))
+            return (self._is_stageabove_site(site)
+                    or any(str(getattr(site, field, None) or "").strip()
+                           for field in ("cookie", "apikey", "token")))
 
         options: List[Dict[str, Any]] = [{"title": "全部站点（含后续新增）", "value": ALL_SITES}]
         options += [{"title": str(site.name), "value": site.id}
@@ -502,6 +512,73 @@ class PTSiteSignIn(_PluginBase):
 
         rules_hint = '键为域名或站点 ID；支持 HTTP、API Key、Browserless 规则，格式见 docs/site-rules.md。'
 
+        def stageabove_selection_handler(field: str) -> str:
+            other = "login_site_ids" if field == "site_ids" else "site_ids"
+            return (
+                "function(value) {"
+                f" const current = Array.isArray({field}) ? {field} : [];"
+                " const next = Array.isArray(value) ? value : (value == null ? [] : [value]);"
+                f" {field} = next;"
+                f" const target = {stageabove_site_id!r};"
+                f" const allValue = {ALL_SITES!r};"
+                " const isTarget = (item) => target !== '' &&"
+                " (String(item) === target || String(item) === allValue);"
+                f" const other = Array.isArray({other}) ? {other} : [];"
+                " const was = current.some(isTarget) || other.some(isTarget);"
+                " const now = next.some(isTarget) || other.some(isTarget);"
+                " if (now && !was) stageabove_dialog = true;"
+                " else if (!now) stageabove_dialog = false;"
+                "}"
+            )
+
+        def stageabove_dialog() -> Dict[str, Any]:
+            return {
+                "component": "VDialog",
+                "props": {"model": "stageabove_dialog", "max-width": "34rem",
+                          "persistent": False},
+                "content": [{
+                    "component": "VCard",
+                    "props": {"title": "StageAbove 账号密码登录"},
+                    "content": [
+                        {"component": "VDialogCloseBtn",
+                         "props": {"model": "stageabove_dialog"}},
+                        {"component": "VCardText", "content": [
+                            {"component": "VAlert",
+                             "props": {"type": "info", "variant": "tonal",
+                                       "density": "compact", "class": "mb-4"},
+                             "text": "账号密码仅用于 StageAbove 自动登录，登录验证码由 OCR 识别。"},
+                            row(field("VTextField", "stageabove_username",
+                                      "StageAbove 账号", 12, placeholder="请输入账号",
+                                      **{"prepend-icon": "mdi-account-outline",
+                                         "autocomplete": "username"})),
+                            row(field("VTextField", "stageabove_password",
+                                      "StageAbove 密码", 12, type="password",
+                                      placeholder="请输入密码",
+                                      **{"prepend-icon": "mdi-lock-outline",
+                                         "autocomplete": "off"})),
+                        ]},
+                        {"component": "VCardActions", "props": {"class": "px-4 pb-4"},
+                         "content": [
+                             {"component": "VSpacer"},
+                             {"component": "VBtn",
+                              "props": {"color": "primary", "variant": "flat",
+                                        "onClick": "function() { stageabove_dialog = false; }"},
+                              "text": "确定"},
+                         ]},
+                    ],
+                }],
+            }
+
+        selected_ids = {str(value) for value in (list(self._site_ids) + list(self._login_site_ids))}
+        if self._all_sites or self._all_login_sites:
+            selected_ids.add(ALL_SITES)
+        stageabove_selected = bool(stageabove_site_id) and (
+            stageabove_site_id in selected_ids or ALL_SITES in selected_ids)
+        form_model = self._config()
+        form_model["stageabove_site_id"] = stageabove_site_id
+        form_model["stageabove_dialog"] = bool(
+            stageabove_selected and not (self._stageabove_username and self._stageabove_password))
+
         return [{"component": "VForm", "content": [
             row(field("VSwitch", "enabled", "启用插件", 3),
                 field("VSwitch", "notify", "发送通知", 3),
@@ -523,11 +600,13 @@ class PTSiteSignIn(_PluginBase):
             section("站点", "mdi-account-multiple-outline"),
             row(field("VSelect", "site_ids", "签到站点", 12, items=options, multiple=True,
                       chips=True, clearable=True, hint="「全部站点」包含后续新增站点",
-                      **{"persistent-hint": True})),
+                      **{"persistent-hint": True,
+                         "onUpdate:modelValue": stageabove_selection_handler("site_ids")})),
             row(field("VSelect", "login_site_ids", "登录站点", 12, items=options, multiple=True,
                       chips=True, clearable=True,
                       hint="同时选中时执行登录、签到和动向读取",
-                      **{"persistent-hint": True})),
+                      **{"persistent-hint": True,
+                         "onUpdate:modelValue": stageabove_selection_handler("login_site_ids")})),
             section("浏览器验证", "mdi-shield-check-outline"),
             row({"component": "VCol", "props": {"cols": 12}, "content": [browserless_alert]}),
             row(field("VTextField", "browserless_url", "Browserless 地址", 4,
@@ -546,7 +625,8 @@ class PTSiteSignIn(_PluginBase):
                 {"component": "VTextarea",
                  "props": {"model": "site_rules", "label": "自定义站点规则 JSON",
                            "rows": 5, "hint": rules_hint, "persistent-hint": True}}]}),
-        ]}], self._config()
+            stageabove_dialog(),
+        ]}], form_model
 
     def get_page(self) -> List[dict]:
         """插件详情页：一行统计 + 「签到状态」「登录状态」两张方框表格（站点 / 今日 / 结果）。"""
@@ -762,16 +842,35 @@ class PTSiteSignIn(_PluginBase):
     # ---------------- 签到核心 ----------------
 
     @staticmethod
-    def _site_dict(site: Any) -> Dict[str, Any]:
+    def _is_stageabove_site(site: Any) -> bool:
+        """判断 MoviePilot 站点记录或站点信息字典是否指向 StageAbove。"""
+        if isinstance(site, Mapping):
+            values = [site.get("domain"), site.get("url"), site.get("name")]
+        else:
+            values = [getattr(site, field, None) for field in ("domain", "url", "name")]
+        text = " ".join(str(value or "") for value in values).lower()
+        return "stageabove.top" in text or "stageabove" in text
+
+    def _site_dict(self, site: Any) -> Dict[str, Any]:
         """把 MoviePilot「站点管理」的记录转成普通字典。
 
         除签到要用的 Cookie / UA / 代理 / 站点规则外，一并带上附加信息(note)、ApiKey、
-        Token 与超时，登录凭证可以写在站点管理的附加信息里（见 core.account_from_site）。
+        Token 与超时；StageAbove 的账号密码可由插件配置弹窗覆盖写入。
         """
-        return {key: getattr(site, key, None)
+        info = {key: getattr(site, key, None)
                 for key in ("id", "name", "domain", "url", "cookie", "ua", "proxy", "rule",
                             "apikey", "token", "note", "timeout",
                             "username", "user", "account", "password", "passwd", "pwd")}
+        if self._is_stageabove_site(site):
+            username = self._stageabove_username or str(
+                info.get("username") or info.get("user") or info.get("account") or "").strip()
+            password = self._stageabove_password or str(
+                info.get("password") or info.get("passwd") or info.get("pwd") or "")
+            if username:
+                info["username"] = username
+            if password:
+                info["password"] = password
+        return info
 
     @staticmethod
     def _ua_settings() -> Tuple[str, str]:
@@ -1108,6 +1207,7 @@ class PTSiteSignIn(_PluginBase):
         dual = bool(info.get("dual"))
         account = account_from_site(info)
         browser_auth = str(rule.get("browser_auth_mode") or "").strip().lower()
+        module_handles_login = bool(getattr(module_for_site, "handles_account_login", False))
         playwright_info: Dict[str, Any] = info
 
         if browser_auth:
@@ -1122,6 +1222,11 @@ class PTSiteSignIn(_PluginBase):
                 login_text = "复用站点管理 Cookie" if dual else ""
             else:
                 login_text = "未配置账号密码或 Cookie"
+        elif account_ready(account) and module_handles_login:
+            info = dict(info)
+            info.update(account)
+            playwright_info = info
+            login_text = "账号密码登录"
         elif account_ready(account):
             try:
                 login_result = site_login(info, account, timeout=self._timeout,

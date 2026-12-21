@@ -967,5 +967,90 @@ class PagePluginTests(unittest.TestCase):
         self.assertIsInstance(config, dict)
 
 
+class StageAboveFormTests(unittest.TestCase):
+    """StageAbove 在配置页展示账号密码弹窗，并在签到时使用模块内账号登录。"""
+
+    @staticmethod
+    def _stageabove_site():
+        site = _Site(9, "StageAbove", cookie="")
+        site.url = "https://www.stageabove.top/"
+        site.domain = "stageabove.top"
+        site.apikey = None
+        site.token = None
+        return site
+
+    @staticmethod
+    def _plugin(module, **config):
+        plugin = module.PTSiteSignIn.__new__(module.PTSiteSignIn)
+        module.PTSiteSignIn.init_plugin(plugin, config)
+        return plugin
+
+    def test_site_option_dialog_and_selection_handler(self):
+        original = list(SITES)
+        try:
+            SITES[:] = [self._stageabove_site(), _Site(10, "普通站点")]
+            for module in PLUGINS:
+                with self.subTest(plugin=module.__name__):
+                    plugin = self._plugin(module, enabled=False)
+                    form, model = plugin.get_form()
+                    selects = {node["props"].get("model"): node["props"]
+                               for node in nodes(form, "VSelect")}
+                    values = [item["value"] for item in selects["site_ids"]["items"]]
+                    self.assertIn(9, values)
+                    self.assertIn(10, values)
+                    self.assertIn("onUpdate:modelValue", selects["site_ids"])
+                    self.assertIn("onUpdate:modelValue", selects["login_site_ids"])
+                    self.assertEqual(model["stageabove_site_id"], "9")
+                    dialogs = nodes(form, "VDialog")
+                    self.assertEqual(len(dialogs), 1)
+                    self.assertEqual(dialogs[0]["props"].get("model"), "stageabove_dialog")
+                    self.assertIn("StageAbove 账号密码登录", str(dialogs[0]))
+                    text_fields = {node["props"].get("model"): node["props"]
+                                   for node in nodes(dialogs[0], "VTextField")}
+                    self.assertIn("stageabove_username", text_fields)
+                    self.assertEqual(text_fields["stageabove_password"].get("type"), "password")
+        finally:
+            SITES[:] = original
+
+    def test_dialog_opens_for_selected_site_without_credentials(self):
+        original = list(SITES)
+        try:
+            SITES[:] = [self._stageabove_site()]
+            for module in PLUGINS:
+                with self.subTest(plugin=module.__name__):
+                    plugin = self._plugin(module, enabled=False, site_ids=[9])
+                    self.assertTrue(plugin.get_form()[1]["stageabove_dialog"])
+                    plugin = self._plugin(module, enabled=False, site_ids=[9],
+                                          stageabove_username="demo-user",
+                                          stageabove_password="demo-pass")
+                    self.assertFalse(plugin.get_form()[1]["stageabove_dialog"])
+                    info = plugin._site_dict(self._stageabove_site())
+                    self.assertEqual(info["username"], "demo-user")
+                    self.assertEqual(info["password"], "demo-pass")
+        finally:
+            SITES[:] = original
+
+    def test_account_module_skips_generic_nexus_login(self):
+        for module in PLUGINS:
+            with self.subTest(plugin=module.__name__):
+                plugin = self._plugin(module, enabled=False)
+                plugin._run_id = 1
+                plugin._timeout = 30
+                plugin._read_activity = False
+                plugin._proxies_for = lambda info: None
+                info = {"id": 9, "name": "StageAbove", "url": "https://www.stageabove.top/",
+                        "domain": "stageabove.top", "username": "demo-user",
+                        "password": "demo-pass"}
+                outcome = module.SignResult("success", "签到成功")
+                with mock.patch.object(module, "site_login",
+                                       side_effect=AssertionError("不应走通用 NexusPHP 登录")), \
+                        mock.patch.object(module, "run_site_module", return_value=outcome) as run:
+                    row = plugin._sign_one(info, {}, None, run_id=1, allowed_site_ids={9})
+                self.assertEqual(row["status"], "success")
+                self.assertEqual(row["login"], "账号密码登录")
+                self.assertEqual(run.call_args.args[0]["username"], "demo-user")
+                self.assertEqual(run.call_args.args[0]["password"], "demo-pass")
+
+
 if __name__ == "__main__":
     unittest.main()

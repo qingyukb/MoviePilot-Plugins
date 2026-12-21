@@ -2662,10 +2662,16 @@ def run_site_module(site: Mapping[str, Any], timeout: int = 30,
             and getattr(module, "prefer_playwright", False)):
         # 部分站点（如 U2）的 HTTP 请求会被 DNS / TLS 链路拦截，但本机浏览器可正常访问。
         return None
-    if not str(site.get("cookie") or "").strip() and not str(site.get("token") or "").strip():
-        return SignResult("failed", "站点没有 Cookie，无法签到")
-    context = api.SignContext(site, timeout=timeout, proxies=proxies, logger=logger)
-    ok, message = api.sign_via_module(module, site, context)
+    account = account_from_site(site)
+    if (not str(site.get("cookie") or "").strip()
+            and not str(site.get("token") or "").strip()
+            and not account_ready(account)):
+        return SignResult("failed", "站点没有 Cookie / Token 或可用账号密码，无法签到")
+    module_site = dict(site)
+    if account:
+        module_site.update(account)
+    context = api.SignContext(module_site, timeout=timeout, proxies=proxies, logger=logger)
+    ok, message = api.sign_via_module(module, module_site, context)
     if ok:
         return SignResult("already" if "已签到" in message else "success", message or "签到成功")
     return SignResult("failed", message or "签到失败")
@@ -2684,9 +2690,13 @@ def run_site_module_login(site: Mapping[str, Any], timeout: int = 30,
     module = site_module_for(str(site.get("url") or ""))
     if module is None or not hasattr(module, "login"):
         return None
-    context = api.SignContext(site, timeout=timeout, proxies=proxies, logger=logger)
+    account = account_from_site(site)
+    module_site = dict(site)
+    if account:
+        module_site.update(account)
+    context = api.SignContext(module_site, timeout=timeout, proxies=proxies, logger=logger)
     try:
-        ok, message = module().login(site, context)
+        ok, message = module().login(module_site, context)
     except Exception:
         return LoginResult("failed", "站点模块登录出现未预期错误")
     return LoginResult("success" if ok else "failed",
