@@ -2020,6 +2020,46 @@ def _load_playwright_helper():
         return None
 
 
+def _cloakbrowser_runtime_options() -> Dict[str, Any]:
+    """读取宿主的 CloakBrowser 拟人化配置；旧宿主没有配置时返回空字典。"""
+    options: Dict[str, Any] = {}
+    try:
+        from app.runtime.settings import get_runtime_setting
+    except Exception:
+        get_runtime_setting = None
+    if callable(get_runtime_setting):
+        try:
+            humanize = get_runtime_setting("CLOAKBROWSER_HUMANIZE")
+            preset = get_runtime_setting("CLOAKBROWSER_HUMAN_PRESET")
+        except Exception:
+            humanize = preset = None
+        if isinstance(humanize, bool):
+            options["humanize"] = humanize
+        if isinstance(preset, str) and preset.strip():
+            options["human_preset"] = preset.strip()
+        if options:
+            return options
+    for module_name in ("app.sdk.config", "app.core.config", "app.core.settings",
+                        "app.core.config.base"):
+        try:
+            module = __import__(module_name, fromlist=["*"])
+        except Exception:
+            continue
+        for holder_name in ("settings", "config", "Config"):
+            holder = getattr(module, holder_name, None)
+            if holder is None:
+                continue
+            if hasattr(holder, "CLOAKBROWSER_HUMANIZE"):
+                options["humanize"] = bool(getattr(holder, "CLOAKBROWSER_HUMANIZE"))
+            if hasattr(holder, "CLOAKBROWSER_HUMAN_PRESET"):
+                preset = str(getattr(holder, "CLOAKBROWSER_HUMAN_PRESET") or "").strip()
+                if preset:
+                    options["human_preset"] = preset
+            if options:
+                return options
+    return options
+
+
 def _run_browser_callback(callback, cookies: str = "", ua: str = "",
                           proxies: Optional[Dict[str, str]] = None,
                           timeout: int = 90):
@@ -2033,6 +2073,7 @@ def _run_browser_callback(callback, cookies: str = "", ua: str = "",
         context = None
         page = None
         launch_kwargs: Dict[str, Any] = {"headless": True}
+        launch_kwargs.update(_cloakbrowser_runtime_options())
         if ua:
             launch_kwargs["user_agent"] = ua
         if proxies:
@@ -2040,7 +2081,14 @@ def _run_browser_callback(callback, cookies: str = "", ua: str = "",
             if proxy_config:
                 launch_kwargs["proxy"] = proxy_config
         try:
-            context = launcher(**launch_kwargs)
+            try:
+                context = launcher(**launch_kwargs)
+            except TypeError:
+                if not any(name in launch_kwargs for name in ("humanize", "human_preset")):
+                    raise
+                for name in ("humanize", "human_preset"):
+                    launch_kwargs.pop(name, None)
+                context = launcher(**launch_kwargs)
             if cookies:
                 setter = getattr(context, "set_extra_http_headers", None)
                 if callable(setter):
@@ -3647,7 +3695,7 @@ def playwright_read_activity(site: Mapping[str, Any], rule: Mapping[str, Any],
 
     cookie = str(site.get("cookie") or "").strip()
     cookie_mode = str(rule.get("cookie_mode") or "header").lower()
-    browser_auth_mode = str(rule.get("browser_auth_mode") or "").strip().lower()
+    browser_auth_mode = str(rule.get("activity_auth_mode") or rule.get("browser_auth_mode") or "").strip().lower()
     try:
         challenge_budget = int(float(rule.get("cloudflare_wait") or 20)) * 1000
     except (TypeError, ValueError):

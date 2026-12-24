@@ -2519,6 +2519,43 @@ class BrowserSdkLauncherTests(unittest.TestCase):
                 self.assertTrue(context.page.closed)
                 self.assertTrue(context.closed)
 
+    def test_sdk_launcher_uses_humanize_and_retries_without_unsupported_kwargs(self):
+        for core in CORES:
+            with self.subTest(core=core.__name__):
+                class Page:
+                    def close(self):
+                        pass
+
+                class Context:
+                    def __init__(self):
+                        self.closed = False
+
+                    def new_page(self):
+                        return Page()
+
+                    def close(self):
+                        self.closed = True
+
+                context = Context()
+                calls = []
+
+                def launcher(**kwargs):
+                    calls.append(dict(kwargs))
+                    if "humanize" in kwargs:
+                        raise TypeError("unsupported humanize")
+                    return context
+
+                with mock.patch.object(core, "_load_browser_launcher", return_value=launcher), \
+                        mock.patch.object(core, "_cloakbrowser_runtime_options", return_value={
+                            "humanize": True, "human_preset": "careful"}):
+                    outcome = core._run_browser_callback(lambda page: "ok", timeout=90)
+                self.assertEqual(outcome, "ok")
+                self.assertTrue(calls[0]["humanize"])
+                self.assertEqual(calls[0]["human_preset"], "careful")
+                self.assertNotIn("humanize", calls[1])
+                self.assertNotIn("human_preset", calls[1])
+                self.assertTrue(context.closed)
+
     def test_browser_proxy_config_strips_credentials(self):
         for core in CORES:
             with self.subTest(core=core.__name__):
@@ -3079,6 +3116,58 @@ class PlaywrightActivityTests(unittest.TestCase):
                 self.assertEqual(result.status, "success")
                 self.assertTrue(result.last_seen.startswith("2026-11-12 19:14:46"))
                 self.assertIn("/userdetails", page.url)
+
+    def test_piggo_user_home_activity_path_and_relative_time(self):
+        for core in CORES:
+            with self.subTest(core=core.__name__):
+
+                class Page:
+                    def __init__(self):
+                        self.url = "about:blank"
+                        self.html = (
+                            "<html><body><div>用户资料</div>"
+                            "<div><span>最近动向</span><span>2026-12-24 15:34:33 "
+                            "(&lt; 1分钟前)</span></div></body></html>"
+                        )
+
+                    def goto(self, url, **kwargs):
+                        self.url = url
+
+                    def wait_for_load_state(self, *args, **kwargs):
+                        return None
+
+                    def content(self):
+                        return self.html
+
+                    def wait_for_timeout(self, timeout):
+                        return None
+
+                    def evaluate(self, script, args=None):
+                        if script == core._PLAYWRIGHT_AUTH_STATE_JS:
+                            return {"login": False, "locked": False, "stepUp": False}
+                        return {}
+
+                page = Page()
+
+                class Helper:
+                    def action(self, **kwargs):
+                        return kwargs["callback"](page)
+
+                site = {"url": "https://piggo.me/", "username": "u", "password": "p"}
+                rule = {
+                    "activity_path": "/user?tab=home",
+                    "activity_engine": "playwright",
+                    "activity_wait": 1000,
+                    "cloudflare_wait": 3,
+                    "activity_auth_mode": "login",
+                }
+                with mock.patch.object(core, "_load_browser_launcher", return_value=None), \
+                        mock.patch.object(core, "_load_playwright_helper", return_value=Helper):
+                    result = core.playwright_read_activity(site, rule, timeout=1)
+                self.assertIsNotNone(result)
+                self.assertEqual(result.status, "success", result.message)
+                self.assertEqual(result.last_seen, "2026-12-24 15:34:33 (< 1分钟前)")
+                self.assertIn("/user?tab=home", result.source)
 
     def test_browser_activity_without_helper_returns_none(self):
         from unittest import mock

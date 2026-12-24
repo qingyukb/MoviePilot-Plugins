@@ -404,23 +404,33 @@ class PageTests(unittest.TestCase):
                 self.assertEqual(len(alerts), 1)
                 self.assertIn("还没有保活记录", alerts[0]["text"])
 
-    def test_app_native_sheet_and_safe_area_adaptation(self):
-        """App 原生 Sheet 去掉内部卡片背景，并为窄屏和底部安全区留白。"""
+    def test_app_native_renderer_cards_and_fixed_grid(self):
+        """App 原生渲染器需要固定列数、全局 app-card 卡片与可横滑 VTable。"""
         for module in PLUGINS:
             with self.subTest(plugin=module.__name__):
                 style = module.PAGE_STYLE
-                self.assertIn(
-                    "html[data-native-chrome='active'][data-native-sheet] .mteam-page{", style)
-                self.assertIn("background:transparent;border-radius:0", style)
-                self.assertIn("calc(12px + var(--native-bottom, 0px))", style)
-                self.assertIn("@media (max-width:420px)", style)
+                self.assertNotIn("auto-fit", style)
+                self.assertNotIn("display: none", style)
+                self.assertNotIn("html[data-native", style)
+                self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", style)
+                self.assertIn("grid-template-columns: repeat(4, minmax(0, 1fr));", style)
 
                 plugin = module.MTeamAlive.__new__(module.MTeamAlive)
-                plugin._data = {}
+                plugin._data = {
+                    "profile": module.parse_profile(ProfileTests.PAYLOAD),
+                    "history": [{"time": "2026-10-19 09:00:00", "ok": True,
+                                 "message": "登录成功"}],
+                    "last": {"time": "2026-10-19 09:00:00", "ok": True},
+                }
+                plugin._ratio_warn = 1.0
                 page = plugin.get_page()
-                self.assertEqual(page[0]["component"], "style")
-                self.assertIn("data-native-sheet", page[0]["text"])
-                self.assertEqual(page[1]["props"]["class"], "mteam-page")
+                rendered = str(page)
+                self.assertIn("mteam-stats", rendered)
+                self.assertIn("app-card-shell app-card-colorful", rendered)
+                self.assertIn("--app-card-accent-rgb: var(--v-theme-success)", rendered)
+                self.assertIn("mteam-stat-head", rendered)
+                self.assertIn("mteam-row app-card-shell", rendered)
+                self.assertNotIn("ptsignin", rendered)
 
     def test_page_renders_stats_and_rows(self):
         for module in PLUGINS:

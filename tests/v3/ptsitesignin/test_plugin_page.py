@@ -526,30 +526,46 @@ class PagePluginTests(unittest.TestCase):
         self.assertIn(("学校", "未记录", "—"), pairs)      # 纯登录站点不进签到状态
         self.assertIn(("红豆饭", "未记录", "—"), pairs)    # 今天没记录 → 未记录
 
-    def test_table_columns_are_aligned_by_css(self):
-        # 固定列宽保证上下两张表的「站点 / 状态 / 结果」逐列对齐，行高也一致
+    def test_app_native_renderer_fixed_grid_and_table(self):
+        """App 原生渲染器只识别固定列数；桌面端用可横滑 VTable 保持表格完整。"""
         style = self.plugin_module.PAGE_STYLE
-        self.assertIn(".ptsignin-table{width:100%;table-layout:fixed}", style)
-        self.assertIn(".ptsignin-table th:nth-child(1),.ptsignin-table td:nth-child(1){width:30%}", style)
-        self.assertIn("-webkit-line-clamp:3", style)
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", style)
+        self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr));", style)
+        self.assertIn("grid-template-columns: repeat(5, minmax(0, 1fr));", style)
+        self.assertNotIn("auto-fit", style)
+        self.assertNotIn("display: none", style)
+        self.assertIn(".ptsignin-table table { table-layout: fixed; }", style)
+        self.assertIn(".ptsignin-table-wrap {", style)
 
-    def test_app_native_sheet_and_safe_area_adaptation(self):
-        """App 原生 Sheet 去内层卡片边框，配置表单避让底部安全区。"""
+    def test_app_native_renderer_cards_and_form_safe_area(self):
+        """详情页使用 App 原生卡片与固定网格；配置表单继续避让底部安全区。"""
+        today = self._today("08:00:00")
         for module in PLUGINS:
             with self.subTest(plugin=module.__name__):
-                style = module.PAGE_STYLE
-                self.assertIn(
-                    "html[data-native-chrome='active'][data-native-sheet] .ptsignin-page{", style)
-                self.assertIn("background:transparent;border-radius:0", style)
-                self.assertIn("calc(12px + var(--native-bottom, 0px))", style)
-                self.assertIn("@media (max-width:420px)", style)
+                self.assertNotIn("html[data-native", module.PAGE_STYLE)
+                self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));",
+                              module.PAGE_STYLE)
 
                 plugin = module.PTSiteSignIn.__new__(module.PTSiteSignIn)
-                plugin._data = {}
-                plugin._site_ids = []
+                plugin._data = {"latest": [{
+                    "site": "观众", "status": "success", "message": "签到成功",
+                    "bonus": "获得 20", "ran_at": today,
+                }]}
+                plugin._site_ids = [1]
                 plugin._login_site_ids = []
                 plugin._all_sites = False
                 plugin._all_login_sites = False
+                plugin.get_data = lambda key: plugin._data.get(key)
+                page = plugin.get_page()
+                rendered = str(page)
+                self.assertIn("ptsignin-stats", rendered)
+                self.assertIn("app-card-shell app-card-colorful", rendered)
+                self.assertIn("--app-card-accent-rgb: var(--v-theme-success)", rendered)
+                self.assertIn("ptsignin-stat-head", rendered)
+                self.assertIn("VTable", rendered)
+                self.assertNotIn("ptsignin-summary-line", rendered)
+                self.assertNotIn("ptsignin-list", rendered)
+
                 form, _ = plugin.get_form()
                 forms = nodes(form, "VForm")
                 self.assertEqual(len(forms), 1)
@@ -614,8 +630,9 @@ class PagePluginTests(unittest.TestCase):
         # 顶部统计是卡片：数值与说明分开渲染
         numbers = [node.get("text") for node in nodes(page, "div")
                    if "ptsignin-stat-num" in str(node.get("props", {}).get("class"))]
-        labels = [node.get("text") for node in nodes(page, "div")
-                  if "ptsignin-stat-label" in str(node.get("props", {}).get("class"))]
+        labels = [node.get("text") for node in walk(page)
+                  if node.get("component") in {"div", "span"}
+                  and "ptsignin-stat-label" in str(node.get("props", {}).get("class"))]
         self.assertEqual(numbers, ["2", "1", "0", "1", "1"])
         self.assertEqual(labels, ["站点", "成功", "失败", "未确认", "未记录"])
         alerts = [node.get("text") for node in nodes(page, "VAlert")

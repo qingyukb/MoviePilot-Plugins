@@ -113,7 +113,7 @@ M-Team → 安全設置 → 兩步驗證 → 关闭。之后插件只用账号�
 - MoviePilot 3.3.6+ 会同时发送结构化富文本通知，并在通知模板设置中提供「馒头保活结果」类型和预览样本。
 - 模板可使用 `ok`、`status_text`、`run_time`、`message`、`ratio`、`bonus`、`uploaded`、`downloaded`、`activity`、`ratio_warning`、`ratio_warn` 变量。
 - 旧版 MoviePilot 或不支持富文本的渠道会自动退回原有纯文本通知。
-- 配置页与详情页已适配 MoviePilot-App 原生 Sheet、窄屏布局和底部安全区。
+- 详情页已适配 MoviePilot-App 原生 Vuetify JSON 渲染器：固定列统计卡、全局 app-card 卡片与原生列表行；配置页保留底部安全区适配。
 
 ## 常见问题
 

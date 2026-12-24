@@ -33,46 +33,97 @@ from .notifications import (
 )
 
 HISTORY_LIMIT = 30
-PAGE_STYLE = (
-    ".mteam-page{background:rgb(var(--v-theme-surface));border-radius:14px;padding:14px 14px 6px;"
-    "box-sizing:border-box;max-width:100%;overflow-wrap:anywhere}"
-    ".mteam-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}"
-    ".mteam-stat{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;"
-    "border:1px solid rgba(var(--v-theme-on-surface),.10);background:rgba(var(--v-theme-on-surface),.03)}"
-    ".mteam-stat-num{font-size:1.05rem;font-weight:700;line-height:1.2;"
-    "font-variant-numeric:tabular-nums}"
-    ".mteam-stat-label{font-size:.72rem;color:rgba(var(--v-theme-on-surface),.6)}"
-    ".mteam-num-ok{color:#4caf50}.mteam-num-warn{color:#fb8c00}.mteam-num-grey{color:"
-    "rgba(var(--v-theme-on-surface),.38)}"
-    ".mteam-line{margin:10px 0 4px;font-size:.78rem;color:rgba(var(--v-theme-on-surface),.62)}"
-    ".mteam-section{display:flex;align-items:center;gap:8px;margin:14px 0 8px;font-weight:600}"
-    ".mteam-row{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;width:100%;"
-    "box-sizing:border-box;margin-bottom:8px;padding:9px 12px;border-radius:10px;"
-    "border:1px solid rgba(var(--v-theme-on-surface),.10);background:rgba(var(--v-theme-on-surface),.025)}"
-    ".mteam-row-head{display:flex;align-items:center;gap:8px;width:100%;min-width:0}"
-    ".mteam-row-time{flex:1 1 auto;min-width:0;font-weight:600;font-size:.9rem;white-space:nowrap;"
-    "overflow:hidden;text-overflow:ellipsis}"
-    ".mteam-row-status{flex:0 0 auto}"
-    ".mteam-row-msg{width:100%;font-size:.8rem;line-height:1.45;word-break:break-word;"
-    "color:rgba(var(--v-theme-on-surface),.7)}"
-    "@media (max-width:420px){"
-    ".mteam-stats{grid-template-columns:repeat(2,minmax(0,1fr))}"
-    ".mteam-row{padding:8px 10px;margin-bottom:6px}"
-    ".mteam-row-msg{font-size:.78rem}"
-    ".mteam-section{margin:12px 0 6px}"
-    "}"
-    # MoviePilot-App 原生 Sheet：外层已经是原生容器，去掉内部卡片圆角和背景，并避让底部安全区。
-    "html[data-native-chrome='active'][data-native-sheet] .mteam-page{"
-    "width:100%;max-width:none;min-width:0;background:transparent;border-radius:0;"
-    "box-shadow:none;padding:0 0 calc(12px + var(--native-bottom, 0px))}"
-)
+PAGE_STYLE = """
+.mteam-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 8px;
+}
+.mteam-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.mteam-stat {
+    min-width: 0;
+    padding: 8px 10px;
+}
+.mteam-stat-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: rgba(var(--v-theme-on-surface), .68);
+    font-size: .75rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+.mteam-stat-label {
+    color: rgba(var(--v-theme-on-surface), .68);
+    font-size: .75rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+.mteam-stat-value {
+    margin-top: 8px;
+    font-size: 1.04rem;
+    font-weight: 700;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+}
+.mteam-num-ok { color: rgb(var(--v-theme-success)); }
+.mteam-num-warn { color: rgb(var(--v-theme-warning)); }
+.mteam-num-info { color: rgb(var(--v-theme-info)); }
+.mteam-num-grey { color: rgba(var(--v-theme-on-surface), .42); }
+.mteam-line {
+    color: rgba(var(--v-theme-on-surface), .68);
+    font-size: .8rem;
+    line-height: 1.45;
+    word-break: break-word;
+}
+.mteam-section {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.mteam-row {
+    min-width: 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+}
+.mteam-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.mteam-row-time {
+    min-width: 0;
+    font-size: .9rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+.mteam-row-msg {
+    margin-top: 4px;
+    color: rgba(var(--v-theme-on-surface), .68);
+    font-size: .8rem;
+    line-height: 1.45;
+    word-break: break-word;
+}
+@media (min-width: 720px) {
+    .mteam-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .mteam-stat { padding: 10px 12px; }
+    .mteam-stat-value { font-size: 1.15rem; }
+}
+"""
 
 
 class MTeamAlive(_PluginBase):
     plugin_name = "馒头保活"
     plugin_desc = "定时用真实浏览器登录 M-Team（账号密码 + TOTP），避免长期不登录被删号；顺带读取分享率与魔力。"
     plugin_icon = "https://raw.githubusercontent.com/qingyukb/MoviePilot-Plugins/main/icons/mteamalive.png"
-    plugin_version = "2.1.0"
+    plugin_version = "2.1.1"
     plugin_author = "qingyukb"
     author_url = "https://blog.qyus.cn"
     plugin_config_prefix = "mteamalive_"
@@ -492,24 +543,51 @@ class MTeamAlive(_PluginBase):
                         "text": "还没有保活记录；保存配置后点「保存后立即执行一次」，或等 Cron 触发。",
                     }]}]
 
-        def stat(label: str, value: str, tone: str = "") -> Dict[str, Any]:
-            tone = tone or ("ok" if value and value != "—" else "grey")
-            return {"component": "div", "props": {"class": "mteam-stat"}, "content": [
-                {"component": "div",
-                 "props": {"class": f"mteam-stat-num mteam-num-{tone}"}, "text": value or "—"},
-                {"component": "div", "props": {"class": "mteam-stat-label"}, "text": label}]}
+        def stat(label: str, value: str, tone: str, icon: str) -> Dict[str, Any]:
+            """构建 App 原生可识别的全局卡片统计块。"""
+            shown = value or "—"
+            value_tone = tone if value else "grey"
+            accent = {"ok": "success", "warn": "warning", "info": "info"}.get(
+                value_tone, "primary")
+            icon_color = {"ok": "success", "warn": "warning", "info": "info"}.get(
+                value_tone, "grey")
+            return {
+                "component": "div",
+                "props": {
+                    "class": "mteam-stat app-card-shell app-card-colorful",
+                    "style": f"--app-card-accent-rgb: var(--v-theme-{accent});",
+                },
+                "content": [
+                    {"component": "div", "props": {"class": "mteam-stat-head"}, "content": [
+                        {"component": "VIcon", "props": {"size": "x-small", "color": icon_color},
+                         "text": icon},
+                        {"component": "span",
+                         "props": {"class": "mteam-stat-label"},
+                         "text": label},
+                    ]},
+                    {"component": "div",
+                     "props": {"class": f"mteam-stat-value mteam-num-{value_tone}"},
+                     "text": shown},
+                ],
+            }
 
         ratio = str(profile.get("ratio") or "")
         ratio_value = profile.get("ratio_value")
-        ratio_tone = "ok"
         if isinstance(ratio_value, (int, float)) and ratio_value < self._ratio_warn:
             ratio_tone = "warn"
+        elif ratio:
+            ratio_tone = "ok"
+        else:
+            ratio_tone = "grey"
         body: List[dict] = [{
             "component": "div", "props": {"class": "mteam-stats"}, "content": [
-                stat("分享率", ratio, ratio_tone),
-                stat("魔力", str(profile.get("bonus") or "")),
-                stat("上传", str(profile.get("uploaded") or "")),
-                stat("下载", str(profile.get("downloaded") or "")),
+                stat("分享率", ratio, ratio_tone, "mdi-information-outline"),
+                stat("魔力", str(profile.get("bonus") or ""),
+                     "ok" if profile.get("bonus") else "grey", "mdi-star-circle"),
+                stat("上传", str(profile.get("uploaded") or ""),
+                     "ok" if profile.get("uploaded") else "grey", "mdi-upload"),
+                stat("下载", str(profile.get("downloaded") or ""),
+                     "ok" if profile.get("downloaded") else "grey", "mdi-download"),
             ]}]
         info = []
         if not self._api_key and not profile:
@@ -531,21 +609,27 @@ class MTeamAlive(_PluginBase):
                          "props": {"size": "small", "variant": "tonal", "color": "primary",
                                    "prepend-icon": "mdi-shield-check-outline"},
                          "text": f"保活记录（{len(history)}）"}]})
-        rows = [{"component": "div", "props": {"class": "mteam-row"}, "content": [
-            {"component": "div", "props": {"class": "mteam-row-head"}, "content": [
-                {"component": "div", "props": {"class": "mteam-row-time"},
-                 "text": str(item.get("time") or "")},
-                {"component": "div", "props": {"class": "mteam-row-status"}, "content": [{
-                    "component": "VChip",
-                    "props": {"size": "x-small", "variant": "tonal",
-                              "color": "success" if item.get("ok") else "error",
-                              "prepend-icon": "mdi-check-circle" if item.get("ok")
-                              else "mdi-alert-circle"},
-                    "text": "成功" if item.get("ok") else "失败"}]}]},
-            {"component": "div", "props": {"class": "mteam-row-msg"},
-             "text": str(item.get("message") or "")},
-        ]} for item in history[:10]]
-        body.extend(rows)
+        for item in history[:10]:
+            ok = bool(item.get("ok"))
+            body.append({
+                "component": "div",
+                "props": {"class": "mteam-row app-card-shell"},
+                "content": [
+                    {"component": "div", "props": {"class": "mteam-row-head"}, "content": [
+                        {"component": "div", "props": {"class": "mteam-row-time"},
+                         "text": str(item.get("time") or "")},
+                        {"component": "div", "props": {"class": "mteam-row-status"}, "content": [{
+                            "component": "VChip",
+                            "props": {"size": "x-small", "variant": "tonal",
+                                      "color": "success" if ok else "error",
+                                      "prepend-icon": "mdi-check-circle" if ok
+                                      else "mdi-alert-circle"},
+                            "text": "成功" if ok else "失败"}]},
+                    ]},
+                    {"component": "div", "props": {"class": "mteam-row-msg"},
+                     "text": str(item.get("message") or "")},
+                ],
+            })
         if last.get("time"):
             body.append({"component": "div", "props": {"class": "mteam-line"},
                          "text": f"最近一次：{last.get('time')} · "

@@ -651,7 +651,11 @@ DEFAULT_RULES: Dict[str, Dict[str, Any]] = {
         "already_keywords": ["今日已签到", "今天已签到", "已簽到"],
         "strict_status_keywords": True,
         "browserless_fallback": False,
-        "skip_activity": True,
+        "activity_engine": "playwright",
+        "activity_path": "/user?tab=home",
+        "activity_auth_mode": "login",
+        "cloudflare_wait": 40,
+        "activity_wait": 12000,
     },
     # ---- 观众（Audiences）：签到页内嵌 Turnstile，验证通过后由站点自行提交 ----
     # 该站 Turnstile 渲染在 closed shadow DOM 里（本地 Edge 复现），页面 JS 读不到

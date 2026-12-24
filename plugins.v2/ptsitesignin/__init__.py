@@ -148,96 +148,97 @@ _FAILURE_CATEGORY_RULES = (
     ("签到结果未确认", r"未确认|未能确认|响应丢失|未显示签到成功|未返回明确的(?:签到|成功)|签到状态未知|重试后仍未确认"),
 )
 # 详情页样式（MoviePilot 插件页支持内联 style 组件）。
-PAGE_STYLE = (
-    # 整页实底卡片：手机上的弹层是半透明的，不铺底会透出后面的市场列表
-    ".ptsignin-page{background:rgb(var(--v-theme-surface));border-radius:14px;padding:14px 14px 6px;"
-    "max-width:100%;box-sizing:border-box;overflow-x:hidden;overflow-wrap:anywhere}"
-    # 顶部统计：桌面用卡片；手机用一行胶囊（见 @media）
-    ".ptsignin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));"
-    "gap:8px;margin:2px 0 10px}"
-    ".ptsignin-summary-line{display:none;flex-wrap:wrap;gap:6px;margin:2px 0 8px}"
-    # 手机放不下就横向滑动，别裁字
-    "@media (max-width:640px){"
-    ".ptsignin-summary-line{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;"
-    "-webkit-overflow-scrolling:touch;padding-bottom:2px}"
-    ".ptsignin-summary-line::-webkit-scrollbar{height:0}"
-    "}"
-    ".ptsignin-stat{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;"
-    "border:1px solid rgba(var(--v-theme-on-surface),.10);background:rgba(var(--v-theme-on-surface),.03)}"
-    ".ptsignin-stat-num{font-size:1.12rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}"
-    ".ptsignin-stat-label{font-size:.72rem;line-height:1.2;color:rgba(var(--v-theme-on-surface),.62)}"
-    ".ptsignin-updated{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:.75rem;"
-    "color:rgba(var(--v-theme-on-surface),.55)}"
-    # 区块标题：一个带图标的胶囊
-    ".ptsignin-section{display:flex;align-items:center;gap:8px;margin:18px 0 8px}"
-    # 统计数字配色（插件页里独立 VIcon 不渲染，颜色靠文字自己带）
-    ".ptsignin-num-info{color:rgb(var(--v-theme-info,33,150,243))}"
-    ".ptsignin-num-success{color:#4caf50}"
-    ".ptsignin-num-error{color:#ef5350}"
-    ".ptsignin-num-warning{color:#fb8c00}"
-    ".ptsignin-num-grey{color:rgba(var(--v-theme-on-surface),.38)}"
-    # 表格：圆角 + 轻阴影 + 斑马纹 + 悬停高亮，两张表列宽一致、逐列对齐
-    ".ptsignin-table-wrap{border:1px solid rgba(var(--v-theme-on-surface),.10);border-radius:12px;"
-    "overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05)}"
-    ".ptsignin-table{width:100%;table-layout:fixed}"
-    ".ptsignin-table th:nth-child(1),.ptsignin-table td:nth-child(1){width:30%}"
-    ".ptsignin-table th:nth-child(2),.ptsignin-table td:nth-child(2){width:17%}"
-    ".ptsignin-table th:nth-child(3),.ptsignin-table td:nth-child(3){width:53%}"
-    ".ptsignin-table thead th{background:rgba(var(--v-theme-on-surface),.04);font-size:.78rem;"
-    "color:rgba(var(--v-theme-on-surface),.7);white-space:nowrap}"
-    ".ptsignin-table tbody tr:nth-child(even){background:rgba(var(--v-theme-on-surface),.02)}"
-    ".ptsignin-table tbody tr:hover{background:rgba(var(--v-theme-primary),.06)}"
-    ".ptsignin-table td{vertical-align:middle;padding:10px 14px}"
-    ".ptsignin-table td:nth-child(2){white-space:nowrap}"
-    ".ptsignin-site{font-weight:600;line-height:1.25}"
-    # 结果列：时间用等宽数字，超长诊断最多 3 行
-    ".ptsignin-result{font-size:.84rem;line-height:1.45;word-break:break-word;"
-    "font-variant-numeric:tabular-nums;display:-webkit-box;-webkit-line-clamp:3;"
-    "-webkit-box-orient:vertical;overflow:hidden}"
-    # 手机专用卡片列表：和桌面表格是两份渲染，CSS 切换，避免把 table 硬掰成 flex
-    ".ptsignin-list{display:none;width:100%;max-width:100%;box-sizing:border-box;"
-    "overflow-x:auto;-webkit-overflow-scrolling:touch}"
-    ".ptsignin-row{display:flex;flex-direction:column;gap:2px;"
-    "width:100%;max-width:100%;box-sizing:border-box;"
-    "margin-bottom:8px;padding:9px 12px;border-radius:10px;"
-    "border:1px solid rgba(var(--v-theme-on-surface),.10);"
-    "background:rgba(var(--v-theme-on-surface),.025)}"
-    ".ptsignin-row-head{display:flex;align-items:center;gap:8px;width:100%;min-width:0}"
-    ".ptsignin-row-site{flex:1 1 auto;min-width:0;font-weight:600;font-size:.92rem;"
-    "white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
-    ".ptsignin-row-status{flex:0 0 auto}"
-    ".ptsignin-row-result{width:100%;min-width:0;margin-top:2px;font-size:.8rem;line-height:1.45;"
-    "word-break:break-word;font-variant-numeric:tabular-nums;display:-webkit-box;"
-    "-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}"
-    "@media (max-width:640px){"
-    # 手机：统计换成一行胶囊，避免 5 张卡片换行排成 3+2
-    ".ptsignin-stats{display:none}"
-    ".ptsignin-summary-line{display:flex}"
-    ".ptsignin-page{padding:12px 10px 4px;border-radius:12px}"
-    ".ptsignin-updated{margin-bottom:6px;font-size:.7rem}"
-    ".ptsignin-section{margin:14px 0 8px}"
-    # 桌面表格与手机卡片列表二选一
-    ".ptsignin-table-wrap{display:none;overflow-x:auto;-webkit-overflow-scrolling:touch}"
-    ".ptsignin-list{display:block}"
-    ".ptsignin-site{font-size:.92rem;line-height:1.3}"
-    "}"
-    # MoviePilot-App 原生 Sheet：外层已经是原生容器，去掉内部卡片圆角和背景，并避让底部安全区。
-    "html[data-native-chrome='active'][data-native-sheet] .ptsignin-page{"
-    "width:100%;max-width:none;min-width:0;background:transparent;border-radius:0;"
-    "box-shadow:none;padding:0 0 calc(12px + var(--native-bottom, 0px))}"
-    "@media (max-width:420px){"
-    ".ptsignin-row{padding:8px 10px;margin-bottom:6px}"
-    ".ptsignin-row-result{font-size:.78rem}"
-    ".ptsignin-section{margin:12px 0 6px}"
-    "}"
-)
+PAGE_STYLE = """
+.ptsignin-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 8px;
+}
+.ptsignin-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.ptsignin-stat {
+    min-width: 0;
+    padding: 8px 10px;
+}
+.ptsignin-stat-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: rgba(var(--v-theme-on-surface), .68);
+    font-size: .75rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+.ptsignin-stat-label {
+    color: rgba(var(--v-theme-on-surface), .68);
+    font-size: .75rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+.ptsignin-stat-num {
+    margin-top: 8px;
+    font-size: 1.08rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+.ptsignin-num-info { color: rgb(var(--v-theme-info)); }
+.ptsignin-num-success { color: rgb(var(--v-theme-success)); }
+.ptsignin-num-error { color: rgb(var(--v-theme-error)); }
+.ptsignin-num-warning { color: rgb(var(--v-theme-warning)); }
+.ptsignin-num-grey { color: rgba(var(--v-theme-on-surface), .42); }
+.ptsignin-updated {
+    color: rgba(var(--v-theme-on-surface), .62);
+    font-size: .75rem;
+    line-height: 1.25;
+}
+.ptsignin-section-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.ptsignin-section {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.ptsignin-table-wrap {
+    overflow-x: auto;
+    border: 1px solid rgba(var(--v-theme-on-surface), .08);
+    border-radius: 8px;
+}
+.ptsignin-table table { table-layout: fixed; }
+.ptsignin-table th:nth-child(1), .ptsignin-table td:nth-child(1) { width: 30%; }
+.ptsignin-table th:nth-child(2), .ptsignin-table td:nth-child(2) { width: 17%; }
+.ptsignin-table th:nth-child(3), .ptsignin-table td:nth-child(3) { width: 53%; }
+.ptsignin-site { font-weight: 600; line-height: 1.25; }
+.ptsignin-result {
+    font-size: .84rem;
+    line-height: 1.45;
+    word-break: break-word;
+    font-variant-numeric: tabular-nums;
+}
+@media (min-width: 600px) {
+    .ptsignin-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ptsignin-stat { padding: 10px 12px; }
+    .ptsignin-stat-num { font-size: 1.25rem; }
+}
+@media (min-width: 960px) {
+    .ptsignin-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+"""
 
 
 class PTSiteSignIn(_PluginBase):
     plugin_name = "PT站点签到"
     plugin_desc = ("PT 站点自动签到，支持 Cookie 登录并读取最近动向；验证码或 Cloudflare 可按规则改用浏览器。")
     plugin_icon = "signin.png"
-    plugin_version = "2.2.0"
+    plugin_version = "2.2.1"
     plugin_author = "qingyukb"
     author_url = "https://blog.qyus.cn"
     plugin_config_prefix = "ptsignin_"
@@ -704,19 +705,16 @@ class PTSiteSignIn(_PluginBase):
         summary = summarize_records(visible_latest, selected_names)
         last_run = max((str(row.get("ran_at") or "") for row in visible_latest), default="")[5:16]
         # 同一份统计渲染两种形态：桌面是卡片，手机是胶囊（CSS 控制显示哪套）
-        metrics = [("站点", summary["total"], "info"),
-                   ("成功", summary["success"], "success"),
-                   ("失败", summary["failed"], "error"),
-                   ("未确认", summary["uncertain"], "warning"),
-                   ("未记录", summary["missing"], "grey")]
+        metrics = [
+            ("站点", summary["total"], "info", "mdi-calendar-check"),
+            ("成功", summary["success"], "success", "mdi-check-circle"),
+            ("失败", summary["failed"], "error", "mdi-alert-circle-outline"),
+            ("未确认", summary["uncertain"], "warning", "mdi-help-circle-outline"),
+            ("未记录", summary["missing"], "grey", "mdi-minus-circle-outline"),
+        ]
         body: List[dict] = [
             {"component": "div", "props": {"class": "ptsignin-stats"},
-             "content": [self._stat(label, value, color) for label, value, color in metrics]},
-            {"component": "div", "props": {"class": "ptsignin-summary-line"},
-             "content": [{"component": "VChip",
-                          "props": {"size": "x-small", "variant": "tonal",
-                                    "color": color if value else "grey"},
-                          "text": f"{label} {value}"} for label, value, color in metrics]},
+             "content": [self._stat(*metric) for metric in metrics]},
         ]
         if last_run:
             body.append({"component": "div", "props": {"class": "ptsignin-updated"},
@@ -733,19 +731,33 @@ class PTSiteSignIn(_PluginBase):
         return page
 
     @staticmethod
-    def _stat(label: str, value: int, color: str) -> Dict[str, Any]:
-        """顶部统计卡片：数字按状态着色，0 时变灰；插件页里独立图标不渲染，所以只留数字与说明。"""
+    def _stat(label: str, value: int, color: str, icon: str) -> Dict[str, Any]:
+        """顶部统计卡片：使用 App 原生识别的全局卡片类与固定列网格。"""
         tone = color if value else "grey"
-        return {"component": "div", "props": {"class": "ptsignin-stat"}, "content": [
-            {"component": "div", "content": [
-                {"component": "div", "props": {"class": f"ptsignin-stat-num ptsignin-num-{tone}"},
+        accent = "primary" if tone == "grey" else tone
+        return {
+            "component": "div",
+            "props": {
+                "class": "ptsignin-stat app-card-shell app-card-colorful",
+                "style": f"--app-card-accent-rgb: var(--v-theme-{accent});",
+            },
+            "content": [
+                {"component": "div", "props": {"class": "ptsignin-stat-head"}, "content": [
+                    {"component": "VIcon", "props": {"size": "x-small", "color": tone},
+                     "text": icon},
+                    {"component": "span",
+                     "props": {"class": "ptsignin-stat-label"},
+                     "text": label},
+                ]},
+                {"component": "div",
+                 "props": {"class": f"ptsignin-stat-num ptsignin-num-{tone}"},
                  "text": str(value)},
-                {"component": "div", "props": {"class": "ptsignin-stat-label"}, "text": label}]},
-        ]}
+            ],
+        }
 
     def _status_table(self, title: str, icon: str, names: List[str],
                       today: List[Dict[str, Any]], login_view: bool) -> List[dict]:
-        """一张方框表格：站点｜今日｜结果。"""
+        """一张方框表格：站点｜今日｜结果；App 原生使用可横滑 VTable。"""
         belongs = ((lambda row: is_login_record(row, strict=True)) if login_view
                    else is_signin_record)
         current: Dict[str, Dict[str, Any]] = {}
@@ -759,9 +771,9 @@ class PTSiteSignIn(_PluginBase):
              "text": f"{title}（{len(names)}）"},
         ]}
         if not names:
-            return [header]
+            return [{"component": "div", "props": {"class": "ptsignin-section-block"},
+                     "content": [header]}]
         body = []
-        rows: List[Dict[str, Any]] = []
         for name in names:
             row = current.get(name)
             if row is None:
@@ -781,10 +793,9 @@ class PTSiteSignIn(_PluginBase):
                      "text": chip["label"]}]},
                 {"component": "td", "props": {"class": "ptsignin-result"}, "text": result},
             ]})
-            rows.append({"site": name, "chip": chip, "result": result})
         table = {"component": "div", "props": {"class": "ptsignin-table-wrap"},
                  "content": [{"component": "VTable",
-                              "props": {"density": "comfortable", "hover": True,
+                              "props": {"density": "compact", "hover": True,
                                         "class": "ptsignin-table"},
                               "content": [
                                   {"component": "thead", "content": [
@@ -793,22 +804,8 @@ class PTSiteSignIn(_PluginBase):
                                           {"component": "th", "text": "状态"},
                                           {"component": "th", "text": "结果"}]}]},
                                   {"component": "tbody", "content": body}]}]}
-        # 手机：一行一张卡片（站点 + 状态胶囊在左右，结果独占下一行）
-        cards = {"component": "div", "props": {"class": "ptsignin-list"},
-                 "content": [{"component": "div", "props": {"class": "ptsignin-row"}, "content": [
-                     {"component": "div", "props": {"class": "ptsignin-row-head"}, "content": [
-                         {"component": "div", "props": {"class": "ptsignin-row-site"},
-                          "text": str(item.get("site") or "未知站点")},
-                         {"component": "div", "props": {"class": "ptsignin-row-status"}, "content": [
-                             {"component": "VChip",
-                              "props": {"size": "x-small", "variant": "tonal",
-                                        "color": item.get("chip", {}).get("color", "grey"),
-                                        "prepend-icon": item.get("chip", {}).get("icon", "")},
-                              "text": item.get("chip", {}).get("label", "")}]}]},
-                     {"component": "div", "props": {"class": "ptsignin-row-result"},
-                      "text": str(item.get("result") or "—")},
-                 ]} for item in rows]}
-        return [header, table, cards]
+        return [{"component": "div", "props": {"class": "ptsignin-section-block"},
+                 "content": [header, table]}]
 
     def _section_site_names(self, login_view: bool,
                             latest: List[Dict[str, Any]]) -> List[str]:
@@ -1568,7 +1565,7 @@ class PTSiteSignIn(_PluginBase):
         site_name = str(info.get("name") or info.get("url") or "未知站点")
         if activity_engine == "playwright":
             outcome = playwright_read_activity(
-                info, rule, timeout=max(90, self._timeout * 2),
+                info, rule, timeout=max(150, self._timeout * 3),
                 proxies=self._proxies_for(info))
             if outcome is not None:
                 if outcome.status == "success":

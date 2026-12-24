@@ -180,6 +180,111 @@ def _cloakbrowser_options() -> Dict[str, Any]:
     return options
 
 
+def _page_html(page: Any) -> str:
+    """安全读取当前页面 HTML。"""
+    try:
+        return str(page.content() or "")
+    except Exception:
+        return ""
+
+
+def _click_cloudflare_checkbox(page: Any) -> bool:
+    """尝试点击 Cloudflare Turnstile 的可见复选框。"""
+    try:
+        for frame in getattr(page, "frames", []) or []:
+            parsed = urllib.parse.urlparse(str(getattr(frame, "url", "")))
+            if parsed.hostname != "challenges.cloudflare.com":
+                continue
+            checkbox = frame.locator("input[type='checkbox']").first
+            if checkbox.is_visible():
+                checkbox.click(timeout=500)
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _calendar_pill_state(page: Any, html: str = "") -> str:
+    """读取日历顶部当前签到控件状态：already / pending / 空。"""
+    text = ""
+    classes = ""
+    try:
+        pill = page.locator(".cal-att-pill").first
+        if pill.is_visible():
+            text = str(pill.inner_text(timeout=1000) or "").strip()
+            classes = str(pill.get_attribute("class", timeout=1000) or "")
+    except Exception:
+        pass
+    if not text and html:
+        for match in re.finditer(
+            r'<(?P<tag>button|span)\b(?P<attrs>[^>]*)>(?P<body>.*?)</(?P=tag)>',
+            str(html), re.IGNORECASE | re.DOTALL,
+        ):
+            attrs = str(match.group("attrs") or "")
+            if not re.search(r"\bcal-att-pill\b", attrs, re.IGNORECASE):
+                continue
+            class_match = re.search(r'class=["\']([^"\']*)["\']', attrs, re.IGNORECASE)
+            classes = class_match.group(1) if class_match else ""
+            text = _page_text(match.group("body"))
+            break
+    if not text:
+        return ""
+    if any(word in text for word in ("已签到", "已簽到", "已打卡")):
+        return "already"
+    if "act" in classes.split() or re.match(r"^(?:签到|補簽|补签)", text):
+        return "pending"
+    return ""
+
+
+def _visible_page_text(page: Any) -> str:
+    """只读取页面上当前可见的文字，避免隐藏弹层或模板误判。"""
+    try:
+        return re.sub(r"\s+", " ", str(
+            page.locator("body").first.inner_text(timeout=500) or ""
+        )).strip()
+    except Exception:
+        return ""
+
+
+def _site_captcha_visible(page: Any, html: str = "") -> bool:
+    """当前页面是否正在等待站点人机验证（Cloudflare Turnstile 弹层）。"""
+    for selector in (".site-cap", ".site-cap-root", ".site-cap-x"):
+        try:
+            if page.locator(selector).first.is_visible():
+                return True
+        except Exception:
+            pass
+    try:
+        cancel = page.get_by_role("button", name="取消人机验证", exact=True)
+        if cancel.is_visible():
+            return True
+    except Exception:
+        pass
+    text = _visible_page_text(page)
+    return bool(re.search(r"请完成人机验证|需要\s*人机验证|人机验证未通过|取消人机验证", text))
+
+
+def _turnstile_token_ready(page: Any) -> bool:
+    """读取 Turnstile 隐藏输入框，判断站点是否已经拿到验证 token。"""
+    try:
+        ready = page.evaluate(
+            "() => Array.from(document.querySelectorAll("
+            "\"input[name='cf-turnstile-response'],textarea[name='cf-turnstile-response']\""
+            ")).some(element => !!(element.value || '').trim())"
+        )
+        if isinstance(ready, bool):
+            return ready
+    except Exception:
+        pass
+    try:
+        value = page.locator(
+            "input[name='cf-turnstile-response'],textarea[name='cf-turnstile-response']"
+        ).first.input_value(timeout=500)
+        return bool(str(value or "").strip())
+    except Exception:
+        return False
+
+
 def _wait_page(page: Any, target: str, seconds: int, *, passive: bool = False) -> str:
     html = ""
     for _ in range(max(1, int(seconds))):
@@ -187,22 +292,11 @@ def _wait_page(page: Any, target: str, seconds: int, *, passive: bool = False) -
             _same_origin_url(target, str(getattr(page, "url", "")))
         except ValueError:
             return ""
-        try:
-            html = page.content() or ""
-        except Exception:
-            html = ""
+        html = _page_html(page)
         if html and (not _challenge(html) or _REMOTE_LOGIN_RE.search(_page_text(html))):
             return html
         if not passive:
-            try:
-                for frame in getattr(page, "frames", []):
-                    parsed = urllib.parse.urlparse(str(getattr(frame, "url", "")))
-                    if parsed.hostname == "challenges.cloudflare.com":
-                        checkbox = frame.locator("input[type='checkbox']").first
-                        if checkbox.is_visible():
-                            checkbox.click(timeout=500)
-            except Exception:
-                pass
+            _click_cloudflare_checkbox(page)
         page.wait_for_timeout(1000)
     return html
 
@@ -301,9 +395,11 @@ def _sign_piggo_calendar(page: Any, target: str, rule: Mapping[str, Any], budget
                          authenticate: Any, report: Any) -> Tuple[str, str]:
     label = str(rule.get("submit_text") or "签到")
     name = re.compile(r"^" + re.escape(label) + r"(?:\s*·\s*\+\s*\d+(?:,\d{3})*)?$")
-    button = page.get_by_role("button", name=name).first
-    verification = page.get_by_role("button", name="取消人机验证", exact=True)
     report("等待猪猪日历签到按钮")
+    html = _page_html(page)
+    if _calendar_pill_state(page, html) == "already":
+        return "already", "本地浏览器：今日已签到"
+    button = page.get_by_role("button", name=name).first
     for attempt in range(2):
         try:
             button.wait_for(state="visible", timeout=max(10, budget) * 1000 if attempt == 0 else 10000)
@@ -315,16 +411,12 @@ def _sign_piggo_calendar(page: Any, target: str, rule: Mapping[str, Any], budget
                 _same_origin_url(target, str(page.url))
             except ValueError:
                 return _piggo_redirect_result(str(page.url))
-        try:
-            html = page.content() or ""
-        except Exception:
-            html = ""
-        try:
-            verification_visible = bool(verification.is_visible())
-        except Exception:
-            verification_visible = False
-        if _challenge(html) or verification_visible:
+        html = _page_html(page)
+        if _challenge(html) or _site_captcha_visible(page, html):
             return "failed", "猪猪日历打开后仍需安全验证，请在浏览器完成验证"
+        pill_state = _calendar_pill_state(page, html)
+        if pill_state == "already":
+            return "already", "本地浏览器：今日已签到"
         status, message = _classify_page(html, rule)
         route = _piggo_route(str(page.url))
         if route == "/calendar":
@@ -359,26 +451,37 @@ def _sign_piggo_calendar(page: Any, target: str, rule: Mapping[str, Any], budget
         button.click(timeout=5000)
     except Exception:
         pass
-    blocked = False
+    saw_captcha = False
+    retried = False
     for _ in range(max(1, budget)):
-        html = _wait_page(page, target, 1, passive=True)
-        if not html:
-            break
-        try:
-            verification_visible = bool(verification.is_visible())
-        except Exception:
-            verification_visible = False
-        blocked = _challenge(html) or verification_visible
-        if not blocked:
-            if _piggo_route(str(page.url)) != "/calendar":
-                return _piggo_redirect_result(str(page.url))
-            status, _ = _classify_page(html, rule)
-            if status in {"success", "already"}:
-                return ("already", "本地浏览器：今日已签到") if status == "already" else (
-                    "success", "本地浏览器：签到成功")
-            page.wait_for_timeout(1000)
-    if blocked:
-        return "failed", "猪猪签到需要人机验证，请在浏览器完成验证"
+        page.wait_for_timeout(1000)
+        html = _page_html(page)
+        route = _piggo_route(str(page.url))
+        if route != "/calendar":
+            return _piggo_redirect_result(str(page.url))
+        if _calendar_pill_state(page, html) == "already":
+            return "success", "本地浏览器：签到成功"
+        status, _ = _classify_page(html, rule)
+        if status in {"success", "already"}:
+            return "success", "本地浏览器：签到成功"
+        captcha_visible = _challenge(html) or _site_captcha_visible(page, html)
+        if captcha_visible:
+            saw_captcha = True
+            if not _turnstile_token_ready(page):
+                _click_cloudflare_checkbox(page)
+            continue
+        if saw_captcha and not retried:
+            retried = True
+            try:
+                retry_button = page.get_by_role("button", name=name).first
+                if retry_button.is_visible():
+                    report("猪猪人机验证后重试签到")
+                    retry_button.click(timeout=5000)
+                    continue
+            except Exception:
+                pass
+    if saw_captcha:
+        return "failed", "猪猪签到人机验证未通过，Cloudflare Turnstile 未返回可用 token"
     return "failed", "猪猪点击后未确认签到成功"
 
 
@@ -428,13 +531,13 @@ def _browser_flow(page: Any, payload: Mapping[str, Any], report: Any = None) -> 
             blocked = _submit_piggo_auth(current_page, target, username, password, budget)
             if blocked:
                 return html, blocked
-            html = _wait_page(current_page, target, budget, passive=True)
+            html = _wait_page(current_page, target, budget)
             _same_origin_url(target, str(current_page.url))
             if (html and not _challenge(html)
                     and not _piggo_auth_page(str(current_page.url))
                     and _piggo_route(str(current_page.url)) != "/calendar"):
                 current_page.goto(target, wait_until="domcontentloaded", timeout=15000)
-                html = _wait_page(current_page, target, budget, passive=True)
+                html = _wait_page(current_page, target, budget)
                 _same_origin_url(target, str(current_page.url))
         return html, None
 
@@ -455,12 +558,13 @@ def _browser_flow(page: Any, payload: Mapping[str, Any], report: Any = None) -> 
         try:
             page.context.add_cookies(cookie_items)
         except Exception:
-            return "failed", "站点 Cookie 写入本地浏览器失败"
+            if not (username and password):
+                return "failed", "站点 Cookie 写入本地浏览器失败"
     try:
         page.goto(target, wait_until="domcontentloaded", timeout=30000)
     except Exception:
         pass
-    before = _wait_page(page, target, budget, passive=calendar)
+    before = _wait_page(page, target, budget)
     try:
         _same_origin_url(target, str(page.url))
     except ValueError:
@@ -477,6 +581,9 @@ def _browser_flow(page: Any, payload: Mapping[str, Any], report: Any = None) -> 
         return "success", "本地浏览器：登录成功，已进入猪猪签到页"
     ad_url = _piggo_ad_url(page, target, ad_selector) if ad_selector else ""
     initial = _classify_page(before, rule)
+    if calendar and initial[0] not in {"success", "already"} \
+            and _calendar_pill_state(page, before) == "already":
+        initial = ("already", "本地浏览器：今日已签到")
     if initial[0] in {"success", "already"}:
         result = (initial[0], "本地浏览器：今日已签到" if initial[0] == "already"
                   else "本地浏览器：签到成功")
