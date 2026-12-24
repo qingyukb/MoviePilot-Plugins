@@ -84,7 +84,7 @@ from .core import (
     site_record_counts,
     site_module_for,
     site_state_key,
-    summarize_records,
+    record_uncertain,
     target_url,
 )
 
@@ -162,7 +162,7 @@ PAGE_STYLE = """
 }
 .ptsignin-stats {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: start;
     gap: 8px;
     width: 100%;
@@ -175,7 +175,7 @@ PAGE_STYLE = """
     min-block-size: 0;
     align-self: start;
     box-sizing: border-box;
-    padding: 8px 10px;
+    padding: 10px 12px;
 }
 .ptsignin-stats .ptsignin-stat.app-card-shell {
     block-size: auto;
@@ -183,13 +183,17 @@ PAGE_STYLE = """
 }
 .ptsignin-stat-head {
     display: flex;
-    align-items: center;
-    gap: 6px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
     min-width: 0;
     color: rgba(var(--v-theme-on-surface), .68);
     font-size: .75rem;
     font-weight: 600;
     line-height: 1.25;
+}
+.ptsignin-stat-head .v-icon {
+    color: rgb(var(--app-card-accent-rgb));
 }
 .ptsignin-stat-label {
     color: rgba(var(--v-theme-on-surface), .68);
@@ -198,11 +202,19 @@ PAGE_STYLE = """
     line-height: 1.25;
 }
 .ptsignin-stat-num {
-    margin-top: 8px;
-    font-size: 1.08rem;
+    margin-top: 6px;
+    font-size: 1.15rem;
     font-weight: 700;
-    line-height: 1;
+    line-height: 1.05;
     font-variant-numeric: tabular-nums;
+}
+.ptsignin-stat-meta {
+    margin-top: 4px;
+    color: rgba(var(--v-theme-on-surface), .56);
+    font-size: .72rem;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 .ptsignin-num-info { color: rgb(var(--v-theme-info)); }
 .ptsignin-num-success { color: rgb(var(--v-theme-success)); }
@@ -235,13 +247,17 @@ PAGE_STYLE = """
     box-sizing: border-box;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
     border: 1px solid rgba(var(--v-theme-on-surface), .08);
     border-radius: 8px;
 }
+.ptsignin-table { min-width: 0; }
 .ptsignin-table table { width: 100%; min-width: 0; table-layout: fixed; }
+.ptsignin-table th, .ptsignin-table td { vertical-align: middle; }
 .ptsignin-table th:nth-child(1), .ptsignin-table td:nth-child(1) { width: 27%; }
 .ptsignin-table th:nth-child(2), .ptsignin-table td:nth-child(2) { width: 25%; }
 .ptsignin-table th:nth-child(3), .ptsignin-table td:nth-child(3) { width: 48%; }
+.ptsignin-status-cell { white-space: nowrap; }
 .ptsignin-site { font-weight: 600; line-height: 1.25; }
 .ptsignin-result {
     font-size: .84rem;
@@ -250,13 +266,13 @@ PAGE_STYLE = """
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
 }
-@media (min-width: 600px) {
-    .ptsignin-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .ptsignin-stat { padding: 10px 12px; }
-    .ptsignin-stat-num { font-size: 1.25rem; }
-}
-@media (min-width: 960px) {
-    .ptsignin-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 720px) {
+    .ptsignin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ptsignin-stat { padding: 8px 10px; }
+    .ptsignin-stat-num { font-size: 1.05rem; }
+    .ptsignin-table { min-width: 560px; }
+    .ptsignin-table th, .ptsignin-table td { padding-left: 6px; padding-right: 6px; }
+    .ptsignin-result { font-size: .8rem; }
 }
 """
 
@@ -265,7 +281,7 @@ class PTSiteSignIn(_PluginBase):
     plugin_name = "PT站点签到"
     plugin_desc = ("PT 站点自动签到，支持 Cookie 登录并读取最近动向；验证码或 Cloudflare 可按规则改用浏览器。")
     plugin_icon = "signin.png"
-    plugin_version = "2.2.2"
+    plugin_version = "2.2.3"
     plugin_author = "qingyukb"
     author_url = "https://blog.qyus.cn"
     plugin_config_prefix = "ptsignin_"
@@ -718,7 +734,7 @@ class PTSiteSignIn(_PluginBase):
         ]}], form_model
 
     def get_page(self) -> List[dict]:
-        """插件详情页：一行统计 + 「签到状态」「登录状态」两张方框表格（站点 / 今日 / 结果）。"""
+        """插件详情页：4 张摘要卡 + 「签到状态」「登录状态」两张可横滑表格。"""
         latest = self._records_of("latest")
         history = self._history_records()
         if not latest and not history:
@@ -729,15 +745,42 @@ class PTSiteSignIn(_PluginBase):
         # latest 会跨配置保留旧站点记录；详情页只能展示当前勾选的站点。
         visible_latest = [row for row in latest if str(row.get("site") or "") in selected]
         today = self._today_records(latest)
-        summary = summarize_records(visible_latest, selected_names)
+        signin_names = self._section_site_names(False, visible_latest)
+        login_names = self._section_site_names(True, visible_latest)
+        signin_stats = self._section_summary(today, signin_names, login_view=False)
+        login_stats = self._section_summary(today, login_names, login_view=True)
+        signin_total = len(signin_names)
+        signin_failed = signin_stats["failed"]
+        signin_uncertain = signin_stats["uncertain"]
+        signin_missing = signin_stats["missing"]
+        signin_problem = signin_failed + signin_uncertain
+        if not signin_total:
+            signin_color = "info"
+        elif signin_failed:
+            signin_color = "error"
+        elif signin_problem or signin_missing:
+            signin_color = "warning"
+        else:
+            signin_color = "success"
+        login_total = len(login_names)
+        login_abnormal = login_stats["failed"]
+        login_missing = login_stats["missing"]
+        login_color = ("success" if login_total and not login_abnormal and not login_missing
+                       else "info")
         last_run = max((str(row.get("ran_at") or "") for row in visible_latest), default="")[5:16]
-        # 同一份统计渲染两种形态：桌面是卡片，手机是胶囊（CSS 控制显示哪套）
         metrics = [
-            ("站点", summary["total"], "info", "mdi-calendar-check"),
-            ("成功", summary["success"], "success", "mdi-check-circle"),
-            ("失败", summary["failed"], "error", "mdi-alert-circle-outline"),
-            ("未确认", summary["uncertain"], "warning", "mdi-help-circle-outline"),
-            ("未记录", summary["missing"], "grey", "mdi-minus-circle-outline"),
+            ("今日签到", f"{signin_stats['success']}/{signin_total}",
+             f"失败 {signin_failed} · 未确认 {signin_uncertain} · 未记录 {signin_missing}",
+             signin_color, "mdi-calendar-check"),
+            ("签到未完成", str(signin_problem),
+             f"失败 {signin_failed} · 未确认 {signin_uncertain}",
+             "error" if signin_failed else "warning", "mdi-alert-circle-outline"),
+            ("今日登录", f"{login_stats['success']}/{login_total}",
+             f"异常 {login_abnormal} · 未记录 {login_missing}",
+             login_color, "mdi-login-variant"),
+            ("历史范围", f"{self._history_days}天",
+             f"记录保留最近 {self._history_days} 天",
+             "info", "mdi-history"),
         ]
         body: List[dict] = [
             {"component": "div", "props": {"class": "ptsignin-stats"},
@@ -747,20 +790,50 @@ class PTSiteSignIn(_PluginBase):
             body.append({"component": "div", "props": {"class": "ptsignin-updated"},
                          "text": f"上次执行 {last_run}"})
         body += self._status_table("签到状态", "mdi-calendar-check",
-                                   self._section_site_names(False, visible_latest),
-                                   today, login_view=False)
+                                   signin_names, today, login_view=False)
         body += self._status_table("登录状态", "mdi-login-variant",
-                                   self._section_site_names(True, visible_latest),
-                                   today, login_view=True)
+                                   login_names, today, login_view=True)
         page: List[dict] = [{"component": "style", "text": PAGE_STYLE},
                             {"component": "div", "props": {"class": "ptsignin-page"},
                              "content": body}]
         return page
 
+    def _section_summary(self, records: List[Dict[str, Any]], names: List[str],
+                         *, login_view: bool) -> Dict[str, int]:
+        """按当前勾选站点统计今日签到或登录结果，重复执行只保留每个站点首条。"""
+        wanted = set(names)
+        seen: Set[str] = set()
+        success = failed = uncertain = 0
+        for row in records:
+            name = str(row.get("site") or "未知站点")
+            if name not in wanted or name in seen:
+                continue
+            if login_view:
+                if not is_login_record(row, strict=True):
+                    continue
+                view = self._login_view(row)
+                status = str(view.get("status") or "")
+                if status in {"login", "success", "already"}:
+                    success += 1
+                else:
+                    failed += 1
+            else:
+                if not is_signin_record(row):
+                    continue
+                if record_uncertain(row):
+                    uncertain += 1
+                elif str(row.get("status") or "") in {"success", "already"}:
+                    success += 1
+                else:
+                    failed += 1
+            seen.add(name)
+        return {"success": success, "failed": failed, "uncertain": uncertain,
+                "missing": max(0, len(wanted) - len(seen))}
+
     @staticmethod
-    def _stat(label: str, value: int, color: str, icon: str) -> Dict[str, Any]:
-        """顶部统计卡片：使用 App 原生识别的全局卡片类与固定列网格。"""
-        tone = color if value else "grey"
+    def _stat(label: str, value: Any, meta: str, color: str, icon: str) -> Dict[str, Any]:
+        """顶部摘要卡：App 原生样式 + 浏览器端自适应布局。"""
+        tone = color if color in {"info", "success", "warning", "error"} else "grey"
         accent = "primary" if tone == "grey" else tone
         return {
             "component": "div",
@@ -782,6 +855,8 @@ class PTSiteSignIn(_PluginBase):
                 {"component": "div",
                  "props": {"class": f"ptsignin-stat-num ptsignin-num-{tone}"},
                  "text": str(value)},
+                {"component": "div", "props": {"class": "ptsignin-stat-meta"},
+                 "text": str(meta)},
             ],
         }
 
@@ -816,7 +891,7 @@ class PTSiteSignIn(_PluginBase):
             body.append({"component": "tr", "content": [
                 {"component": "td", "content": [
                     {"component": "div", "props": {"class": "ptsignin-site"}, "text": name}]},
-                {"component": "td", "content": [
+                {"component": "td", "props": {"class": "ptsignin-status-cell"}, "content": [
                     {"component": "VChip", "props": {"size": "small", "variant": "tonal",
                                                      "color": chip["color"],
                                                      "prepend-icon": chip["icon"]},

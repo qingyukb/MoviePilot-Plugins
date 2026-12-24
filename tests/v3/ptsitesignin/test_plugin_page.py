@@ -527,15 +527,17 @@ class PagePluginTests(unittest.TestCase):
         self.assertIn(("红豆饭", "未记录", "—"), pairs)    # 今天没记录 → 未记录
 
     def test_app_native_renderer_fixed_grid_and_table(self):
-        """App 原生渲染器只识别固定列数；桌面端用可横滑 VTable 保持表格完整。"""
+        """App 原生渲染器识别固定列数；手机端 2 列摘要，表格可横向拖动。"""
         style = self.plugin_module.PAGE_STYLE
+        self.assertIn("grid-template-columns: repeat(4, minmax(0, 1fr));", style)
         self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", style)
-        self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr));", style)
-        self.assertIn("grid-template-columns: repeat(5, minmax(0, 1fr));", style)
+        self.assertIn("@media (max-width: 720px)", style)
         self.assertNotIn("auto-fit", style)
         self.assertNotIn("display: none", style)
-        self.assertIn(".ptsignin-table table { width: 100%; min-width: 0; table-layout: fixed; }", style)
+        self.assertIn(".ptsignin-table { min-width: 560px; }", style)
         self.assertIn(".ptsignin-table-wrap {", style)
+        self.assertIn(".ptsignin-table table { width: 100%; min-width: 0; table-layout: fixed; }", style)
+        self.assertIn(".ptsignin-status-cell { white-space: nowrap; }", style)
         self.assertIn("align-items: start;", style)
         self.assertIn("block-size: auto;", style)
         self.assertIn("height: auto;", style)
@@ -567,6 +569,8 @@ class PagePluginTests(unittest.TestCase):
                 self.assertIn("--app-card-accent-rgb: var(--v-theme-success)", rendered)
                 self.assertIn("height:auto;block-size:auto;", rendered)
                 self.assertIn("ptsignin-stat-head", rendered)
+                self.assertIn("ptsignin-stat-meta", rendered)
+                self.assertEqual(rendered.count("app-card-shell app-card-colorful"), 4)
                 self.assertIn("VTable", rendered)
                 self.assertNotIn("ptsignin-summary-line", rendered)
                 self.assertNotIn("ptsignin-list", rendered)
@@ -628,21 +632,53 @@ class PagePluginTests(unittest.TestCase):
         self.assertIn(("观众", "签到成功", "获得 6"), pairs)
 
     def test_summary_counts_without_bottom_alert(self):
-        latest = [{"site": "观众", "status": "success", "message": "签到成功"},
+        latest = [{"site": "观众", "status": "success", "message": "签到成功",
+                   "ran_at": self._today()},
                   {"site": "学校", "status": "failed",
-                   "message": "签到后二次核验未显示签到成功状态"}]
+                   "message": "签到后二次核验未显示签到成功状态",
+                   "ran_at": self._today()}]
         page, _ = self._page(latest)
-        # 顶部统计是卡片：数值与说明分开渲染
+        # 顶部是 4 张摘要卡：标签、数值、补充统计分层渲染
         numbers = [node.get("text") for node in nodes(page, "div")
                    if "ptsignin-stat-num" in str(node.get("props", {}).get("class"))]
         labels = [node.get("text") for node in walk(page)
                   if node.get("component") in {"div", "span"}
                   and "ptsignin-stat-label" in str(node.get("props", {}).get("class"))]
-        self.assertEqual(numbers, ["2", "1", "0", "1", "1"])
-        self.assertEqual(labels, ["站点", "成功", "失败", "未确认", "未记录"])
+        metas = [node.get("text") for node in nodes(page, "div")
+                 if "ptsignin-stat-meta" in str(node.get("props", {}).get("class"))]
+        self.assertEqual(numbers, ["1/2", "1", "0/2", "30天"])
+        self.assertEqual(labels, ["今日签到", "签到未完成", "今日登录", "历史范围"])
+        self.assertEqual(metas, [
+            "失败 0 · 未确认 1 · 未记录 0",
+            "失败 0 · 未确认 1",
+            "异常 0 · 未记录 2",
+            "记录保留最近 30 天",
+        ])
         alerts = [node.get("text") for node in nodes(page, "VAlert")
                   if "本轮没有记录的站点" in str(node.get("text"))]
         self.assertEqual(alerts, [])
+
+    def test_summary_counts_login_and_dual_records(self):
+        latest = [
+            {"site": "观众", "status": "success", "message": "签到成功",
+             "ran_at": self._today(), "dual": True, "login_status": "login"},
+            {"site": "学校", "status": "login_failed", "message": "登录失败",
+             "ran_at": self._today()},
+            {"site": "红豆饭", "status": "login", "message": "登录成功",
+             "ran_at": self._today()},
+        ]
+        page, _ = self._page(latest)
+        numbers = [node.get("text") for node in nodes(page, "div")
+                   if "ptsignin-stat-num" in str(node.get("props", {}).get("class"))]
+        metas = [node.get("text") for node in nodes(page, "div")
+                 if "ptsignin-stat-meta" in str(node.get("props", {}).get("class"))]
+        self.assertEqual(numbers, ["1/2", "0", "2/3", "30天"])
+        self.assertEqual(metas, [
+            "失败 0 · 未确认 0 · 未记录 1",
+            "失败 0 · 未确认 0",
+            "异常 1 · 未记录 0",
+            "记录保留最近 30 天",
+        ])
 
     def test_empty_state(self):
         page, _ = self._page([])
@@ -677,7 +713,7 @@ class PagePluginTests(unittest.TestCase):
         self.assertNotIn("MiKan", texts(page))
         numbers = [node.get("text") for node in nodes(page, "div")
                    if "ptsignin-stat-num" in str(node.get("props", {}).get("class"))]
-        self.assertEqual(numbers, ["1", "1", "0", "0", "0"])
+        self.assertEqual(numbers, ["1/1", "0", "0/0", "30天"])
 
     def test_fallback_uses_discovered_signin_entry(self):
         # 撞盾时先按首页「每日签到」表单修正签到入口，再交给浏览器（别让浏览器开 404 的地址）
