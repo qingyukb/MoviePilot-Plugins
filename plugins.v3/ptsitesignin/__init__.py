@@ -69,7 +69,7 @@ from .core import (
     site_record_counts,
     site_module_for,
     site_state_key,
-    record_uncertain,
+    summarize_records,
     target_url,
 )
 
@@ -266,7 +266,7 @@ class PTSiteSignIn(_PluginBase):
     plugin_name = "PT站点签到"
     plugin_desc = ("PT 站点自动签到，支持 Cookie 登录并读取最近动向；验证码或 Cloudflare 可按规则改用浏览器。")
     plugin_icon = "signin.png"
-    plugin_version = "3.2.3"
+    plugin_version = "3.2.4"
     plugin_author = "qingyukb"
     author_url = "https://blog.qyus.cn"
     plugin_config_prefix = "ptsignin_"
@@ -732,43 +732,20 @@ class PTSiteSignIn(_PluginBase):
         today = self._today_records(latest)
         signin_names = self._section_site_names(False, visible_latest)
         login_names = self._section_site_names(True, visible_latest)
-        signin_stats = self._section_summary(today, signin_names, login_view=False)
-        login_stats = self._section_summary(today, login_names, login_view=True)
-        signin_total = len(signin_names)
-        signin_failed = signin_stats["failed"]
-        signin_uncertain = signin_stats["uncertain"]
-        signin_missing = signin_stats["missing"]
-        signin_problem = signin_failed + signin_uncertain
-        if not signin_total:
-            signin_color = "info"
-        elif signin_failed:
-            signin_color = "error"
-        elif signin_problem or signin_missing:
-            signin_color = "warning"
-        else:
-            signin_color = "success"
-        login_total = len(login_names)
-        login_abnormal = login_stats["failed"]
-        login_missing = login_stats["missing"]
-        login_color = ("success" if login_total and not login_abnormal and not login_missing
-                       else "info")
+        summary = summarize_records(visible_latest, selected_names)
         last_run = max((str(row.get("ran_at") or "") for row in visible_latest), default="")[5:16]
         metrics = [
-            ("今日签到", f"{signin_stats['success']}/{signin_total}",
-             f"失败 {signin_failed} · 未确认 {signin_uncertain} · 未记录 {signin_missing}",
-             signin_color, "mdi-calendar-check"),
-            ("签到未完成", str(signin_problem),
-             f"失败 {signin_failed} · 未确认 {signin_uncertain}",
-             "error" if signin_failed else "warning", "mdi-alert-circle-outline"),
-            ("今日登录", f"{login_stats['success']}/{login_total}",
-             f"异常 {login_abnormal} · 未记录 {login_missing}",
-             login_color, "mdi-login-variant"),
-            ("历史范围", f"{self._history_days}天",
-             f"记录保留最近 {self._history_days} 天",
-             "info", "mdi-history"),
+            ("站点", summary["total"], f"未记录 {summary['missing']}", "info",
+             "mdi-calendar-check"),
+            ("成功", summary["success"], "成功 / 已签到", "success",
+             "mdi-check-circle"),
+            ("失败", summary["failed"], "不含未确认", "error",
+             "mdi-alert-circle-outline"),
+            ("未确认", summary["uncertain"], "需人工确认", "warning",
+             "mdi-help-circle-outline"),
         ]
         body: List[dict] = [
-            {"component": "div", "props": {"class": "ptsignin-stats"},
+            {"component": "div", "props": {"class": "ptsignin-stats ptsignin-grid"},
              "content": [self._stat(*metric) for metric in metrics]},
         ]
         if last_run:
@@ -783,42 +760,10 @@ class PTSiteSignIn(_PluginBase):
                              "content": body}]
         return page
 
-    def _section_summary(self, records: List[Dict[str, Any]], names: List[str],
-                         *, login_view: bool) -> Dict[str, int]:
-        """按当前勾选站点统计今日签到或登录结果，重复执行只保留每个站点首条。"""
-        wanted = set(names)
-        seen: Set[str] = set()
-        success = failed = uncertain = 0
-        for row in records:
-            name = str(row.get("site") or "未知站点")
-            if name not in wanted or name in seen:
-                continue
-            if login_view:
-                if not is_login_record(row, strict=True):
-                    continue
-                view = self._login_view(row)
-                status = str(view.get("status") or "")
-                if status in {"login", "success", "already"}:
-                    success += 1
-                else:
-                    failed += 1
-            else:
-                if not is_signin_record(row):
-                    continue
-                if record_uncertain(row):
-                    uncertain += 1
-                elif str(row.get("status") or "") in {"success", "already"}:
-                    success += 1
-                else:
-                    failed += 1
-            seen.add(name)
-        return {"success": success, "failed": failed, "uncertain": uncertain,
-                "missing": max(0, len(wanted) - len(seen))}
-
     @staticmethod
     def _stat(label: str, value: Any, meta: str, color: str, icon: str) -> Dict[str, Any]:
         """顶部摘要卡：App 原生样式 + 浏览器端自适应布局。"""
-        tone = color if color in {"info", "success", "warning", "error"} else "grey"
+        tone = color if value else "grey"
         accent = "primary" if tone == "grey" else tone
         return {
             "component": "div",

@@ -568,6 +568,7 @@ class PagePluginTests(unittest.TestCase):
                 self.assertIn("app-card-shell app-card-colorful", rendered)
                 self.assertIn("--app-card-accent-rgb: var(--v-theme-success)", rendered)
                 self.assertIn("height:auto;block-size:auto;", rendered)
+                self.assertIn("ptsignin-grid", rendered)
                 self.assertIn("ptsignin-stat-head", rendered)
                 self.assertIn("ptsignin-stat-meta", rendered)
                 self.assertEqual(rendered.count("app-card-shell app-card-colorful"), 4)
@@ -646,13 +647,13 @@ class PagePluginTests(unittest.TestCase):
                   and "ptsignin-stat-label" in str(node.get("props", {}).get("class"))]
         metas = [node.get("text") for node in nodes(page, "div")
                  if "ptsignin-stat-meta" in str(node.get("props", {}).get("class"))]
-        self.assertEqual(numbers, ["1/2", "1", "0/2", "30天"])
-        self.assertEqual(labels, ["今日签到", "签到未完成", "今日登录", "历史范围"])
+        self.assertEqual(numbers, ["2", "1", "0", "1"])
+        self.assertEqual(labels, ["站点", "成功", "失败", "未确认"])
         self.assertEqual(metas, [
-            "失败 0 · 未确认 1 · 未记录 0",
-            "失败 0 · 未确认 1",
-            "异常 0 · 未记录 2",
-            "记录保留最近 30 天",
+            "未记录 1",
+            "成功 / 已签到",
+            "不含未确认",
+            "需人工确认",
         ])
         alerts = [node.get("text") for node in nodes(page, "VAlert")
                   if "本轮没有记录的站点" in str(node.get("text"))]
@@ -672,12 +673,12 @@ class PagePluginTests(unittest.TestCase):
                    if "ptsignin-stat-num" in str(node.get("props", {}).get("class"))]
         metas = [node.get("text") for node in nodes(page, "div")
                  if "ptsignin-stat-meta" in str(node.get("props", {}).get("class"))]
-        self.assertEqual(numbers, ["1/2", "0", "2/3", "30天"])
+        self.assertEqual(numbers, ["3", "2", "1", "0"])
         self.assertEqual(metas, [
-            "失败 0 · 未确认 0 · 未记录 1",
-            "失败 0 · 未确认 0",
-            "异常 1 · 未记录 0",
-            "记录保留最近 30 天",
+            "未记录 0",
+            "成功 / 已签到",
+            "不含未确认",
+            "需人工确认",
         ])
 
     def test_empty_state(self):
@@ -713,7 +714,7 @@ class PagePluginTests(unittest.TestCase):
         self.assertNotIn("MiKan", texts(page))
         numbers = [node.get("text") for node in nodes(page, "div")
                    if "ptsignin-stat-num" in str(node.get("props", {}).get("class"))]
-        self.assertEqual(numbers, ["1/1", "0", "0/0", "30天"])
+        self.assertEqual(numbers, ["1", "1", "0", "0"])
 
     def test_fallback_uses_discovered_signin_entry(self):
         # 撞盾时先按首页「每日签到」表单修正签到入口，再交给浏览器（别让浏览器开 404 的地址）
