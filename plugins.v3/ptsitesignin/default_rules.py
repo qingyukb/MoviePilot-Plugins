@@ -644,7 +644,7 @@ DEFAULT_RULES: Dict[str, Dict[str, Any]] = {
         "submit_selector": "button, [role='button']",
         "submit_method": "dom_click",
         "submit_text": "签到",
-        "challenge_wait": 40,
+        "challenge_wait": 60,
         "wait": 15000,
         "ad_selector": "#adtools a[href]",
         "success_keywords": ["签到成功"],

@@ -25,7 +25,7 @@ PIGGO_PATH = "/calendar"
 DEFAULT_RULE: Dict[str, Any] = {
     "path": PIGGO_PATH,
     "submit_text": "签到",
-    "challenge_wait": 40,
+    "challenge_wait": 60,
     "ad_selector": "#adtools a[href]",
     "success_keywords": ["签到成功"],
     "already_keywords": ["今日已签到", "今天已签到", "已簽到"],
@@ -513,9 +513,9 @@ def _browser_flow(page: Any, payload: Mapping[str, Any], report: Any = None) -> 
     password = str(site.get("piggo_password") or site.get("password") or site.get("passwd")
                    or site.get("pwd") or "")
     try:
-        budget = max(1, min(int(rule.get("challenge_wait") or 40), 60))
+        budget = max(1, min(int(rule.get("challenge_wait") or 60), 60))
     except (TypeError, ValueError):
-        budget = 40
+        budget = 60
     calendar = urllib.parse.urlsplit(target).path == "/calendar"
     ad_selector = str(rule.get("ad_selector") or "")
     submitted = set()
@@ -791,7 +791,7 @@ class Piggo:
     authoritative = True
     signin_is_login = True
     handles_account_login = True
-    _browser_timeout = 180
+    _browser_timeout = 240
 
     def signin(self, site: Mapping[str, Any], ctx: Any) -> Tuple[bool, str]:
         return self._run(site, ctx, "signin")

@@ -249,12 +249,14 @@ class PiggoModuleTests(unittest.TestCase):
                 self.assertEqual(rule["activity_path"], "/user?tab=home")
                 self.assertFalse(bool(rule.get("browser_auth_mode")))
                 self.assertEqual(rule["activity_auth_mode"], "login")
+                self.assertEqual(rule["challenge_wait"], 60)
                 self.assertEqual(rule["cloudflare_wait"], 40)
                 self.assertEqual(rule["activity_wait"], 12000)
                 module = core.site_module_for("https://piggo.me/calendar")
                 self.assertIsNotNone(module)
                 self.assertTrue(module.authoritative)
                 self.assertTrue(module.handles_account_login)
+                self.assertEqual(module._browser_timeout, 240)
 
     def test_classify_requires_strict_piggo_keywords(self):
         for module in self.modules:

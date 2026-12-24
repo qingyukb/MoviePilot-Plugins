@@ -414,6 +414,10 @@ class PageTests(unittest.TestCase):
                 self.assertNotIn("html[data-native", style)
                 self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", style)
                 self.assertIn("grid-template-columns: repeat(4, minmax(0, 1fr));", style)
+                self.assertIn("align-items: start;", style)
+                self.assertIn("block-size: auto;", style)
+                self.assertIn("height: auto;", style)
+                self.assertIn("overflow-x: hidden;", style)
 
                 plugin = module.MTeamAlive.__new__(module.MTeamAlive)
                 plugin._data = {
@@ -428,6 +432,7 @@ class PageTests(unittest.TestCase):
                 self.assertIn("mteam-stats", rendered)
                 self.assertIn("app-card-shell app-card-colorful", rendered)
                 self.assertIn("--app-card-accent-rgb: var(--v-theme-success)", rendered)
+                self.assertIn("height:auto;block-size:auto;", rendered)
                 self.assertIn("mteam-stat-head", rendered)
                 self.assertIn("mteam-row app-card-shell", rendered)
                 self.assertNotIn("ptsignin", rendered)

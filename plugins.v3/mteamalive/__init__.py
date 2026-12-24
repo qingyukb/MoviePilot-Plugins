@@ -38,16 +38,33 @@ PAGE_STYLE = """
     display: flex;
     flex-direction: column;
     gap: 12px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-x: hidden;
     padding-bottom: 8px;
 }
 .mteam-stats {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
     gap: 8px;
+    width: 100%;
+    min-width: 0;
 }
 .mteam-stat {
     min-width: 0;
+    block-size: auto;
+    height: auto;
+    min-block-size: 0;
+    align-self: start;
+    box-sizing: border-box;
     padding: 8px 10px;
+}
+.mteam-stats .mteam-stat.app-card-shell {
+    block-size: auto;
+    height: auto;
 }
 .mteam-stat-head {
     display: flex;
@@ -89,8 +106,15 @@ PAGE_STYLE = """
 }
 .mteam-row {
     min-width: 0;
+    block-size: auto;
+    height: auto;
+    box-sizing: border-box;
     padding: 10px 12px;
     border-radius: 12px;
+}
+.mteam-row.app-card-shell {
+    block-size: auto;
+    height: auto;
 }
 .mteam-row-head {
     display: flex;
@@ -123,7 +147,7 @@ class MTeamAlive(_PluginBase):
     plugin_name = "馒头保活"
     plugin_desc = "定时用真实浏览器登录 M-Team（账号密码 + TOTP），避免长期不登录被删号；顺带读取分享率与魔力。"
     plugin_icon = "https://raw.githubusercontent.com/qingyukb/MoviePilot-Plugins/main/icons/mteamalive.png"
-    plugin_version = "2.1.1"
+    plugin_version = "2.1.2"
     plugin_author = "qingyukb"
     author_url = "https://blog.qyus.cn"
     plugin_config_prefix = "mteamalive_"
@@ -555,7 +579,10 @@ class MTeamAlive(_PluginBase):
                 "component": "div",
                 "props": {
                     "class": "mteam-stat app-card-shell app-card-colorful",
-                    "style": f"--app-card-accent-rgb: var(--v-theme-{accent});",
+                    "style": (
+                        f"--app-card-accent-rgb: var(--v-theme-{accent});"
+                        "height:auto;block-size:auto;align-self:start;box-sizing:border-box;"
+                    ),
                 },
                 "content": [
                     {"component": "div", "props": {"class": "mteam-stat-head"}, "content": [
@@ -613,7 +640,10 @@ class MTeamAlive(_PluginBase):
             ok = bool(item.get("ok"))
             body.append({
                 "component": "div",
-                "props": {"class": "mteam-row app-card-shell"},
+                "props": {
+                    "class": "mteam-row app-card-shell",
+                    "style": "height:auto;block-size:auto;box-sizing:border-box;",
+                },
                 "content": [
                     {"component": "div", "props": {"class": "mteam-row-head"}, "content": [
                         {"component": "div", "props": {"class": "mteam-row-time"},

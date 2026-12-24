@@ -138,16 +138,33 @@ PAGE_STYLE = """
     display: flex;
     flex-direction: column;
     gap: 12px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-x: hidden;
     padding-bottom: 8px;
 }
 .ptsignin-stats {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
     gap: 8px;
+    width: 100%;
+    min-width: 0;
 }
 .ptsignin-stat {
     min-width: 0;
+    block-size: auto;
+    height: auto;
+    min-block-size: 0;
+    align-self: start;
+    box-sizing: border-box;
     padding: 8px 10px;
+}
+.ptsignin-stats .ptsignin-stat.app-card-shell {
+    block-size: auto;
+    height: auto;
 }
 .ptsignin-stat-head {
     display: flex;
@@ -186,6 +203,10 @@ PAGE_STYLE = """
     display: flex;
     flex-direction: column;
     gap: 6px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 .ptsignin-section {
     display: flex;
@@ -193,19 +214,25 @@ PAGE_STYLE = """
     gap: 8px;
 }
 .ptsignin-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     border: 1px solid rgba(var(--v-theme-on-surface), .08);
     border-radius: 8px;
 }
-.ptsignin-table table { table-layout: fixed; }
-.ptsignin-table th:nth-child(1), .ptsignin-table td:nth-child(1) { width: 30%; }
-.ptsignin-table th:nth-child(2), .ptsignin-table td:nth-child(2) { width: 17%; }
-.ptsignin-table th:nth-child(3), .ptsignin-table td:nth-child(3) { width: 53%; }
+.ptsignin-table table { width: 100%; min-width: 0; table-layout: fixed; }
+.ptsignin-table th:nth-child(1), .ptsignin-table td:nth-child(1) { width: 27%; }
+.ptsignin-table th:nth-child(2), .ptsignin-table td:nth-child(2) { width: 25%; }
+.ptsignin-table th:nth-child(3), .ptsignin-table td:nth-child(3) { width: 48%; }
 .ptsignin-site { font-weight: 600; line-height: 1.25; }
 .ptsignin-result {
     font-size: .84rem;
     line-height: 1.45;
     word-break: break-word;
+    overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
 }
 @media (min-width: 600px) {
@@ -223,7 +250,7 @@ class PTSiteSignIn(_PluginBase):
     plugin_name = "PT站点签到"
     plugin_desc = ("PT 站点自动签到，支持 Cookie 登录并读取最近动向；验证码或 Cloudflare 可按规则改用浏览器。")
     plugin_icon = "signin.png"
-    plugin_version = "3.2.1"
+    plugin_version = "3.2.2"
     plugin_author = "qingyukb"
     author_url = "https://blog.qyus.cn"
     plugin_config_prefix = "ptsignin_"
@@ -724,7 +751,10 @@ class PTSiteSignIn(_PluginBase):
             "component": "div",
             "props": {
                 "class": "ptsignin-stat app-card-shell app-card-colorful",
-                "style": f"--app-card-accent-rgb: var(--v-theme-{accent});",
+                "style": (
+                    f"--app-card-accent-rgb: var(--v-theme-{accent});"
+                    "height:auto;block-size:auto;align-self:start;box-sizing:border-box;"
+                ),
             },
             "content": [
                 {"component": "div", "props": {"class": "ptsignin-stat-head"}, "content": [

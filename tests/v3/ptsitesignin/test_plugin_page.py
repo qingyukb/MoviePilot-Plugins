@@ -534,8 +534,12 @@ class PagePluginTests(unittest.TestCase):
         self.assertIn("grid-template-columns: repeat(5, minmax(0, 1fr));", style)
         self.assertNotIn("auto-fit", style)
         self.assertNotIn("display: none", style)
-        self.assertIn(".ptsignin-table table { table-layout: fixed; }", style)
+        self.assertIn(".ptsignin-table table { width: 100%; min-width: 0; table-layout: fixed; }", style)
         self.assertIn(".ptsignin-table-wrap {", style)
+        self.assertIn("align-items: start;", style)
+        self.assertIn("block-size: auto;", style)
+        self.assertIn("height: auto;", style)
+        self.assertIn("overflow-x: hidden;", style)
 
     def test_app_native_renderer_cards_and_form_safe_area(self):
         """详情页使用 App 原生卡片与固定网格；配置表单继续避让底部安全区。"""
@@ -561,6 +565,7 @@ class PagePluginTests(unittest.TestCase):
                 self.assertIn("ptsignin-stats", rendered)
                 self.assertIn("app-card-shell app-card-colorful", rendered)
                 self.assertIn("--app-card-accent-rgb: var(--v-theme-success)", rendered)
+                self.assertIn("height:auto;block-size:auto;", rendered)
                 self.assertIn("ptsignin-stat-head", rendered)
                 self.assertIn("VTable", rendered)
                 self.assertNotIn("ptsignin-summary-line", rendered)
