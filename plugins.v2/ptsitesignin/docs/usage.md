@@ -40,17 +40,24 @@ https://github.com/qingyukb/MoviePilot-Plugins
 - 失败通知按站点配置、Cookie/Token/登录状态、Cloudflare/WAF、验证码、网络、HTTP 和结果未确认等语义分类。
 - 手动「保存后立即执行一次」与 Cron 使用同一套失败重试规则；重试交给宿主调度器，登记失败时回退到本地 Timer。
 
+## 通知与 App
+
+- MoviePilot 3.3.6+ 会同时发送结构化富文本通知，并在通知模板设置中提供「每日签到结果」类型和预览样本。
+- 模板可使用 `signed_count`、`login_count`、`failure_count`、`total_count`、`run_time`、`has_failures`、`failure_groups`、`extra_failure_groups` 变量。
+- 旧版 MoviePilot 或不支持富文本的渠道会自动退回原有纯文本通知。
+- 配置页与详情页已适配 MoviePilot-App 原生 Sheet、窄屏布局和底部安全区。
+
 ## 支持站点
 
 当前已适配：
 
 - 观众、不可躺（tangpt.top）、PlayLet（playlet.cc）、可鲁可撸（our.kelu.one）、自然（naturept.top）
 - 海胆之家（haidan.cc）、HDWing（hdwing.org）、好多油/HDU（pt.hdupt.com、pt.upxin.net）
-- 高清视界（hdarea.club）、StageAbove（stageabove.top）、YemaPT（yemapt.org）、ColaPT（colapt.com）
+- 高清视界（hdarea.club）、StageAbove（stageabove.top）、猪猪（piggo.me）、YemaPT（yemapt.org）、ColaPT（colapt.com）
 - 52PT、U2、瓷器、好学（hxpt.org）、RousiPro（rousi.pro）、彩虹岛、AGSVPT
-- 学校、憨憨、红豆饭、PT时间、皇后（open.cd）、SUNNYPT、TTG、HDKylin、LuckPT 等
+- 学校、憨憨、红豆饭、PT时间、皇后（open.cd）、SUNNYPT、TTG、HDKylin、LuckPT、Vc-lib、思齐、NovaHD 等
 
-认证方式：Cookie、API Key。
+认证方式：Cookie、API Key、站点账号密码。
 
 验证类型：普通签到、图片验证码、Cloudflare / Turnstile。
 

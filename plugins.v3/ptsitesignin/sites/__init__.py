@@ -41,13 +41,15 @@ class SignContext:
     """给站点模块用的小工具：带 Cookie 的 GET / POST、取图片、OCR。"""
 
     def __init__(self, site: Mapping[str, Any], timeout: int = 30,
-                 proxies: Optional[Mapping[str, str]] = None, logger: Any = None) -> None:
+                 proxies: Optional[Mapping[str, str]] = None, logger: Any = None,
+                 rule: Optional[Mapping[str, Any]] = None) -> None:
         self.site = site
         self.cookie = str(site.get("cookie") or "").strip()
         self.ua = str(site.get("ua") or "").strip() or DEFAULT_UA
         self.timeout = timeout
         self.proxies = dict(proxies) if proxies else None
         self.logger = logger
+        self.rule = dict(rule) if isinstance(rule, Mapping) else {}
 
     # ---------------- 基础请求 ----------------
     def _session(self):

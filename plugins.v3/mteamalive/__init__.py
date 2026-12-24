@@ -23,6 +23,15 @@ from .mteam import (DEFAULT_API_BASE, DEFAULT_SITE, activity_minutes_ago, fetch_
                     format_activity, keepalive_login, last_activity, parse_datetime,
                     parse_profile, totp_now)
 
+from .notifications import (
+    NOTICE_TYPE,
+    build_content as build_notification_content,
+    build_notification_types,
+    build_template_vars,
+    can_post_rich,
+    resolve_plugin_link,
+)
+
 HISTORY_LIMIT = 30
 PAGE_STYLE = (
     ".mteam-page{background:rgb(var(--v-theme-surface));border-radius:14px;padding:14px 14px 6px;"
@@ -46,6 +55,16 @@ PAGE_STYLE = (
     ".mteam-row-status{flex:0 0 auto}"
     ".mteam-row-msg{width:100%;font-size:.8rem;line-height:1.45;word-break:break-word;"
     "color:rgba(var(--v-theme-on-surface),.7)}"
+    "@media (max-width:420px){"
+    ".mteam-stats{grid-template-columns:repeat(2,minmax(0,1fr))}"
+    ".mteam-row{padding:8px 10px;margin-bottom:6px}"
+    ".mteam-row-msg{font-size:.78rem}"
+    ".mteam-section{margin:12px 0 6px}"
+    "}"
+    # MoviePilot-App 原生 Sheet：外层已经是原生容器，去掉内部卡片圆角和背景，并避让底部安全区。
+    "html[data-native-chrome='active'][data-native-sheet] .mteam-page{"
+    "width:100%;max-width:none;min-width:0;background:transparent;border-radius:0;"
+    "box-shadow:none;padding:0 0 calc(12px + var(--native-bottom, 0px))}"
 )
 
 
@@ -53,7 +72,7 @@ class MTeamAlive(_PluginBase):
     plugin_name = "馒头保活"
     plugin_desc = "定时用真实浏览器登录 M-Team（账号密码 + TOTP），避免长期不登录被删号；顺带读取分享率与魔力。"
     plugin_icon = "https://raw.githubusercontent.com/qingyukb/MoviePilot-Plugins/main/icons/mteamalive.png"
-    plugin_version = "2.0.1"
+    plugin_version = "2.1.0"
     plugin_author = "qingyukb"
     author_url = "https://blog.qyus.cn"
     plugin_config_prefix = "mteamalive_"
@@ -231,6 +250,13 @@ class MTeamAlive(_PluginBase):
         return [{"id": f"{self.__class__.__name__}.Keepalive", "name": "M-Team 保活",
                  "trigger": trigger, "func": self.scheduled_keepalive, "kwargs": {}}]
 
+    def get_notification_types(self) -> Optional[List[Any]]:
+        """声明插件通知类型与模板预览样本（MoviePilot 3.3.6+）。"""
+        try:
+            return build_notification_types() or None
+        except Exception:
+            return None
+
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
         def field(kind: str, model: str, label: str, md: int = 6, **props: Any) -> Dict[str, Any]:
             return {"component": "VCol", "props": {"cols": 12, "md": md},
@@ -247,7 +273,12 @@ class MTeamAlive(_PluginBase):
                                  "props": {"size": "small", "variant": "tonal", "color": "primary",
                                            "prepend-icon": icon}, "text": title}]}]}
 
-        return [{"component": "VForm", "content": [
+        form_style = {
+            "paddingBottom": "calc(8px + var(--native-bottom, env(safe-area-inset-bottom, 0px)))",
+        }
+        return [{"component": "VForm",
+                 "props": {"class": "mteam-form", "style": form_style},
+                 "content": [
             row(field("VSwitch", "enabled", "启用插件", 4),
                 field("VSwitch", "notify", "发送通知", 4),
                 field("VSwitch", "run_once", "保存后立即执行一次", 4)),
@@ -375,11 +406,27 @@ class MTeamAlive(_PluginBase):
     def _notify_result(self, record: Dict[str, Any], profile: Dict[str, Any]) -> None:
         if not self._notify:
             return
-        lines = [("保活成功" if record.get("ok") else "保活失败") + f" · {record.get('time', '')[5:16]}"]
+        moment = str(record.get("time") or "")[5:16]
+        ok = bool(record.get("ok"))
+        message = str(record.get("message") or "")
+        ratio = str(profile.get("ratio") or "")
+        bonus = str(profile.get("bonus") or "")
+        uploaded = str(profile.get("uploaded") or "")
+        downloaded = str(profile.get("downloaded") or "")
+        activity = (
+            format_activity(profile)
+            if profile and (profile.get("last_browse") or profile.get("last_login"))
+            else ""
+        )
+        ratio_value = profile.get("ratio_value")
+        ratio_warning = (
+            isinstance(ratio_value, (int, float)) and ratio_value < self._ratio_warn
+        )
+        lines = [("保活成功" if ok else "保活失败") + f" · {moment}"]
         if profile:
             detail = []
-            if profile.get("last_browse") or profile.get("last_login"):
-                detail.append(f"最近动向 {format_activity(profile)}")
+            if activity:
+                detail.append(f"最近动向 {activity}")
             if profile.get("ratio"):
                 detail.append(f"分享率 {profile['ratio']}")
             if profile.get("bonus"):
@@ -390,13 +437,47 @@ class MTeamAlive(_PluginBase):
                 detail.append(f"下载 {profile['downloaded']}")
             if detail:
                 lines.append(" · ".join(detail))
-            ratio = profile.get("ratio_value")
-            if ratio is not None and ratio < self._ratio_warn:
+            if ratio_warning:
                 lines.append(f"⚠ 分享率低于 {self._ratio_warn}，注意保号")
-        if not record.get("ok"):
-            lines.append("原因：" + str(record.get("message") or "未知"))
-        self.post_message(mtype=NotificationType.Plugin,
-                          title="M-Team 保活", text="\n".join(lines))
+        if not ok:
+            lines.append("原因：" + (message or "未知"))
+        text = "\n".join(lines)
+        title = "M-Team 保活"
+        link = resolve_plugin_link(self.__class__.__name__)
+        rich_content = None
+        rich_vars = None
+        try:
+            rich_content = build_notification_content(
+                ok=ok, moment=moment, message=message,
+                ratio=ratio, bonus=bonus, uploaded=uploaded, downloaded=downloaded,
+                activity=activity, ratio_warning=ratio_warning,
+                ratio_warn=self._ratio_warn, link=link,
+            )
+            if rich_content is not None:
+                rich_vars = build_template_vars(
+                    ok=ok, moment=moment, message=message,
+                    ratio=ratio, bonus=bonus, uploaded=uploaded, downloaded=downloaded,
+                    activity=activity, ratio_warning=ratio_warning,
+                    ratio_warn=self._ratio_warn,
+                )
+        except Exception:
+            rich_content = None
+            rich_vars = None
+        if rich_content is not None and rich_vars is not None and can_post_rich(self.post_message):
+            extra: Dict[str, Any] = {
+                "rich_content": rich_content,
+                "notice_type": NOTICE_TYPE,
+                "template_vars": rich_vars,
+            }
+            if link:
+                extra["link"] = link
+            try:
+                self.post_message(mtype=NotificationType.Plugin,
+                                  title=title, text=text, **extra)
+                return
+            except Exception:
+                logger.warning("M-Team 保活：富文本通知发送失败，已退回普通文本")
+        self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
 
     # ------------------------------------------------------------------ 页面
     def get_page(self) -> List[dict]:
@@ -404,8 +485,12 @@ class MTeamAlive(_PluginBase):
         profile = self.get_data("profile") or {}
         last = self.get_data("last") or {}
         if not history:
-            return [{"component": "VAlert", "props": {"type": "info", "variant": "tonal",
-                     "text": "还没有保活记录；保存配置后点「保存后立即执行一次」，或等 Cron 触发。"}}]
+            return [{"component": "style", "text": PAGE_STYLE},
+                    {"component": "div", "props": {"class": "mteam-page"}, "content": [{
+                        "component": "VAlert",
+                        "props": {"type": "info", "variant": "tonal"},
+                        "text": "还没有保活记录；保存配置后点「保存后立即执行一次」，或等 Cron 触发。",
+                    }]}]
 
         def stat(label: str, value: str, tone: str = "") -> Dict[str, Any]:
             tone = tone or ("ok" if value and value != "—" else "grey")

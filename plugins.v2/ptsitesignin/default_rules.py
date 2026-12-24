@@ -155,6 +155,35 @@ DEFAULT_RULES: Dict[str, Dict[str, Any]] = {
         "already_keywords": ["签到成功"],
         "browserless_retry": 2,
     },
+    # ---- Vc-lib / 思齐 / NovaHD：标准 NexusPHP 图片验证码签到 ----
+    # 参考 captchasignin 的同款 imagestring 表单规则。
+    "pt.vclib.online": {
+        "engine": "browserless",
+        "mode": "image",
+        "path": "/attendance.php",
+        "captcha_selector": "form:has(input[name='imagestring']) img",
+        "captcha_input_selector": "input[name='imagestring']",
+        "submit_selector": "input[type='submit'], button[type='submit']",
+        "browserless_retry": 2,
+    },
+    "si-qi.xyz": {
+        "engine": "browserless",
+        "mode": "image",
+        "path": "/attendance.php",
+        "captcha_selector": "form:has(input[name='imagestring']) img",
+        "captcha_input_selector": "input[name='imagestring']",
+        "submit_selector": "input[type='submit'], button[type='submit']",
+        "browserless_retry": 2,
+    },
+    "pt.novahd.top": {
+        "engine": "browserless",
+        "mode": "image",
+        "path": "/attendance.php",
+        "captcha_selector": "form:has(input[name='imagestring']) img",
+        "captcha_input_selector": "input[name='imagestring']",
+        "submit_selector": "input[type='submit'], button[type='submit']",
+        "browserless_retry": 2,
+    },
     "pt.muxuege.org": {
         "engine": "browserless",
         "mode": "open_page",
@@ -604,6 +633,25 @@ DEFAULT_RULES: Dict[str, Dict[str, Any]] = {
         "credential_check_path": "/api/v1/profile",
         "credential_check_method": "GET",
         "credential_check_success": r'"code"\s*:\s*0\b',
+    },
+    # ---- 猪猪（piggo.me）：/calendar 本地 CloakBrowser 签到 ----
+    # 猪猪的登录/锁定页和签到按钮都在 SPA 中，且需要本地出口绕过 Cloudflare 风控。
+    # 实际执行由 sites/piggo.py 启动独立 CloakBrowser 子进程，固定不使用 Browserless。
+    "piggo.me": {
+        "engine": "playwright",
+        "cookie_mode": "browser",
+        "path": "/calendar",
+        "submit_selector": "button, [role='button']",
+        "submit_method": "dom_click",
+        "submit_text": "签到",
+        "challenge_wait": 40,
+        "wait": 15000,
+        "ad_selector": "#adtools a[href]",
+        "success_keywords": ["签到成功"],
+        "already_keywords": ["今日已签到", "今天已签到", "已簽到"],
+        "strict_status_keywords": True,
+        "browserless_fallback": False,
+        "skip_activity": True,
     },
     # ---- 观众（Audiences）：签到页内嵌 Turnstile，验证通过后由站点自行提交 ----
     # 该站 Turnstile 渲染在 closed shadow DOM 里（本地 Edge 复现），页面 JS 读不到

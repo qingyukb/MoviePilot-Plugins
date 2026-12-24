@@ -397,7 +397,30 @@ class PageTests(unittest.TestCase):
                 plugin = module.MTeamAlive.__new__(module.MTeamAlive)
                 plugin._data = {}
                 page = plugin.get_page()
-                self.assertEqual(page[0]["component"], "VAlert")
+                self.assertEqual(page[0]["component"], "style")
+                self.assertEqual(page[1]["props"]["class"], "mteam-page")
+                alerts = [node for node in page[1].get("content") or []
+                          if node.get("component") == "VAlert"]
+                self.assertEqual(len(alerts), 1)
+                self.assertIn("还没有保活记录", alerts[0]["text"])
+
+    def test_app_native_sheet_and_safe_area_adaptation(self):
+        """App 原生 Sheet 去掉内部卡片背景，并为窄屏和底部安全区留白。"""
+        for module in PLUGINS:
+            with self.subTest(plugin=module.__name__):
+                style = module.PAGE_STYLE
+                self.assertIn(
+                    "html[data-native-chrome='active'][data-native-sheet] .mteam-page{", style)
+                self.assertIn("background:transparent;border-radius:0", style)
+                self.assertIn("calc(12px + var(--native-bottom, 0px))", style)
+                self.assertIn("@media (max-width:420px)", style)
+
+                plugin = module.MTeamAlive.__new__(module.MTeamAlive)
+                plugin._data = {}
+                page = plugin.get_page()
+                self.assertEqual(page[0]["component"], "style")
+                self.assertIn("data-native-sheet", page[0]["text"])
+                self.assertEqual(page[1]["props"]["class"], "mteam-page")
 
     def test_page_renders_stats_and_rows(self):
         for module in PLUGINS:
@@ -463,6 +486,27 @@ class FormTests(unittest.TestCase):
                 self.assertIn("默认 7", hints)
                 self.assertIn("默认 10 分钟", hints)
                 self.assertNotIn("保存后马上登录一次", hints)
+
+    def test_form_app_safe_area_and_class(self):
+        for module in PLUGINS:
+            with self.subTest(plugin=module.__name__):
+                plugin = module.MTeamAlive.__new__(module.MTeamAlive)
+                form, _ = plugin.get_form()
+
+                def walk(node):
+                    if isinstance(node, dict):
+                        yield node
+                        for child in node.get("content") or []:
+                            yield from walk(child)
+                    elif isinstance(node, list):
+                        for child in node:
+                            yield from walk(child)
+
+                forms = [node for node in walk(form) if node.get("component") == "VForm"]
+                self.assertEqual(len(forms), 1)
+                props = forms[0]["props"]
+                self.assertEqual(props.get("class"), "mteam-form")
+                self.assertIn("var(--native-bottom", props["style"]["paddingBottom"])
 
 
 class OfficialSdkTests(unittest.TestCase):

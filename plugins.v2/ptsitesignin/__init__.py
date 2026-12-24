@@ -88,6 +88,15 @@ from .core import (
     target_url,
 )
 
+from .notifications import (
+    NOTICE_TYPE,
+    build_content as build_notification_content,
+    build_notification_types,
+    build_template_vars,
+    can_post_rich,
+    resolve_plugin_link,
+)
+
 # 日志里的失败原因最多保留多少字。
 LOG_TEXT_LIMIT = 120
 
@@ -212,6 +221,15 @@ PAGE_STYLE = (
     ".ptsignin-list{display:block}"
     ".ptsignin-site{font-size:.92rem;line-height:1.3}"
     "}"
+    # MoviePilot-App 原生 Sheet：外层已经是原生容器，去掉内部卡片圆角和背景，并避让底部安全区。
+    "html[data-native-chrome='active'][data-native-sheet] .ptsignin-page{"
+    "width:100%;max-width:none;min-width:0;background:transparent;border-radius:0;"
+    "box-shadow:none;padding:0 0 calc(12px + var(--native-bottom, 0px))}"
+    "@media (max-width:420px){"
+    ".ptsignin-row{padding:8px 10px;margin-bottom:6px}"
+    ".ptsignin-row-result{font-size:.78rem}"
+    ".ptsignin-section{margin:12px 0 6px}"
+    "}"
 )
 
 
@@ -219,7 +237,7 @@ class PTSiteSignIn(_PluginBase):
     plugin_name = "PT站点签到"
     plugin_desc = ("PT 站点自动签到，支持 Cookie 登录并读取最近动向；验证码或 Cloudflare 可按规则改用浏览器。")
     plugin_icon = "signin.png"
-    plugin_version = "2.1.17"
+    plugin_version = "2.2.0"
     plugin_author = "qingyukb"
     author_url = "https://blog.qyus.cn"
     plugin_config_prefix = "ptsignin_"
@@ -247,6 +265,8 @@ class PTSiteSignIn(_PluginBase):
     _site_rules = ""
     _stageabove_username = ""
     _stageabove_password = ""
+    _piggo_username = ""
+    _piggo_password = ""
     _read_activity = True
     _run_once = False
     _run_once_timer: Optional[Timer] = None
@@ -289,6 +309,8 @@ class PTSiteSignIn(_PluginBase):
         self._site_rules = str(config.get("site_rules") or "")
         self._stageabove_username = str(config.get("stageabove_username") or "").strip()
         self._stageabove_password = str(config.get("stageabove_password") or "")
+        self._piggo_username = str(config.get("piggo_username") or "").strip()
+        self._piggo_password = str(config.get("piggo_password") or "")
         self._read_activity = True
         run_once = bool(config.get("run_once", False))
         self._run_once = run_once
@@ -371,6 +393,8 @@ class PTSiteSignIn(_PluginBase):
             "browserless_timeout": self._browserless_timeout,
             "stageabove_username": self._stageabove_username,
             "stageabove_password": self._stageabove_password,
+            "piggo_username": self._piggo_username,
+            "piggo_password": self._piggo_password,
             "site_rules": self._site_rules,
             "run_once": self._run_once,
         }
@@ -459,6 +483,13 @@ class PTSiteSignIn(_PluginBase):
         return [{"id": f"{self.__class__.__name__}.Run", "name": "PT站点签到", "trigger": trigger,
                  "func": self.run_sign_in, "kwargs": {}}]
 
+    def get_notification_types(self) -> Optional[List[Any]]:
+        """声明插件通知类型与模板预览样本（MoviePilot 3.3.6+）。"""
+        try:
+            return build_notification_types() or None
+        except Exception:
+            return None
+
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
         """配置页：开关一行 + 参数两列 + 站点多选 + Browserless + 自定义规则。"""
         try:
@@ -468,9 +499,11 @@ class PTSiteSignIn(_PluginBase):
         # 第一个选项是哨兵值 all：等于「全部站点，且自动包含以后新增的站点」
         stageabove_site = next((site for site in sites if self._is_stageabove_site(site)), None)
         stageabove_site_id = str(getattr(stageabove_site, "id", "") or "")
+        piggo_ids = [str(site.id) for site in sites if self._is_piggo_site(site)]
 
         def has_auth(site: Any) -> bool:
             return (self._is_stageabove_site(site)
+                    or self._is_piggo_site(site)
                     or any(str(getattr(site, field, None) or "").strip()
                            for field in ("cookie", "apikey", "token")))
 
@@ -531,11 +564,26 @@ class PTSiteSignIn(_PluginBase):
                 "}"
             )
 
+        def piggo_selected_expression(model_name: str) -> str:
+            if not piggo_ids:
+                return "false"
+            ids = json.dumps(piggo_ids, ensure_ascii=False)
+            return (
+                f"Array.isArray({model_name}) && ("
+                f"{model_name}.map(String).indexOf('all') >= 0 || "
+                f"{ids}.some(function(value) {{ return "
+                f"{model_name}.map(String).indexOf(value) >= 0; }}))"
+            )
+
+        piggo_show = ("(" + piggo_selected_expression("site_ids") + " || "
+                      + piggo_selected_expression("login_site_ids") + ")")
+
         def stageabove_dialog() -> Dict[str, Any]:
             return {
                 "component": "VDialog",
                 "props": {"model": "stageabove_dialog", "max-width": "34rem",
-                          "persistent": False},
+                          "persistent": False, "scrollable": True,
+                          "aria-label": "StageAbove 账号密码登录"},
                 "content": [{
                     "component": "VCard",
                     "props": {"title": "StageAbove 账号密码登录"},
@@ -579,7 +627,12 @@ class PTSiteSignIn(_PluginBase):
         form_model["stageabove_dialog"] = bool(
             stageabove_selected and not (self._stageabove_username and self._stageabove_password))
 
-        return [{"component": "VForm", "content": [
+        form_style = {
+            "paddingBottom": "calc(8px + var(--native-bottom, env(safe-area-inset-bottom, 0px)))",
+        }
+        return [{"component": "VForm",
+                 "props": {"class": "ptsignin-form", "style": form_style},
+                 "content": [
             row(field("VSwitch", "enabled", "启用插件", 3),
                 field("VSwitch", "notify", "发送通知", 3),
                 field("VSwitch", "run_once", "保存后立即执行一次", 3),
@@ -607,6 +660,14 @@ class PTSiteSignIn(_PluginBase):
                       hint="同时选中时执行登录、签到和动向读取",
                       **{"persistent-hint": True,
                          "onUpdate:modelValue": stageabove_selection_handler("login_site_ids")})),
+            {"component": "VRow", "props": {"show": "{{ " + piggo_show + " }}"}, "content": [
+                field("VTextField", "piggo_username", "猪猪账号", 6,
+                      placeholder="可留空；有站点 Cookie 时优先复用",
+                      autocomplete="username",
+                      hint="用于本地 CloakBrowser 登录", **{"persistent-hint": True}),
+                field("VTextField", "piggo_password", "猪猪密码", 6, type="password",
+                      placeholder="不写入日志", autocomplete="current-password"),
+            ]},
             section("浏览器验证", "mdi-shield-check-outline"),
             row({"component": "VCol", "props": {"cols": 12}, "content": [browserless_alert]}),
             row(field("VTextField", "browserless_url", "Browserless 地址", 4,
@@ -851,11 +912,21 @@ class PTSiteSignIn(_PluginBase):
         text = " ".join(str(value or "") for value in values).lower()
         return "stageabove.top" in text or "stageabove" in text
 
+    @staticmethod
+    def _is_piggo_site(site: Any) -> bool:
+        """判断 MoviePilot 站点记录或站点信息字典是否指向猪猪。"""
+        if isinstance(site, Mapping):
+            values = [site.get("domain"), site.get("url"), site.get("name")]
+        else:
+            values = [getattr(site, field, None) for field in ("domain", "url", "name")]
+        text = " ".join(str(value or "") for value in values).lower()
+        return "piggo.me" in text or "piggo" in text
+
     def _site_dict(self, site: Any) -> Dict[str, Any]:
         """把 MoviePilot「站点管理」的记录转成普通字典。
 
         除签到要用的 Cookie / UA / 代理 / 站点规则外，一并带上附加信息(note)、ApiKey、
-        Token 与超时；StageAbove 的账号密码可由插件配置弹窗覆盖写入。
+        Token 与超时；StageAbove 和猪猪的账号密码可由插件配置覆盖写入。
         """
         info = {key: getattr(site, key, None)
                 for key in ("id", "name", "domain", "url", "cookie", "ua", "proxy", "rule",
@@ -870,6 +941,17 @@ class PTSiteSignIn(_PluginBase):
                 info["username"] = username
             if password:
                 info["password"] = password
+        if self._is_piggo_site(site):
+            username = self._piggo_username or str(
+                info.get("username") or info.get("user") or info.get("account") or "").strip()
+            password = self._piggo_password or str(
+                info.get("password") or info.get("passwd") or info.get("pwd") or "")
+            if username:
+                info["username"] = username
+                info["piggo_username"] = username
+            if password:
+                info["password"] = password
+                info["piggo_password"] = password
         return info
 
     @staticmethod
@@ -1472,6 +1554,8 @@ class PTSiteSignIn(_PluginBase):
                 rule = resolve_rule(info, parse_rules(self._site_rules))
             except ValueError:
                 rule = {}
+        if rule.get("skip_activity"):
+            return "", ""
         api_mode = is_api_key_rule(rule)
         cookie = str(info.get("cookie") or "").strip()
         activity_engine = str(rule.get("activity_engine") or "").strip().lower()
@@ -1994,7 +2078,8 @@ class PTSiteSignIn(_PluginBase):
         """推送结果（由「发送通知」开关控制）。
 
         版式固定三块：一行统计、一行执行时间、失败时按语义分类列站点与原因，
-        避免失败多的时候刷出一大段。
+        避免失败多的时候刷出一大段。MoviePilot 3.3.6+ 同时发送结构化富文本；
+        旧版本或不支持富文本的宿主自动退回普通文本。
         """
         if not self._notify_enabled or not results:
             return
@@ -2003,14 +2088,15 @@ class PTSiteSignIn(_PluginBase):
         login_ok = sum(1 for item in results
                        if str(self._login_view(item).get("status") or "") == "login")
         failures = [item for item in results if self._is_failed(item)]
+        total = len(results)
         moment = max((str(item.get("ran_at") or "") for item in results), default="")[5:16]
         lines = [f"签到成功 {signed} ｜ 登录成功 {login_ok} ｜ 失败 {len(failures)}"]
         if moment:
-            lines.append(f"共 {len(results)} 个站点 · {moment}")
+            lines.append(f"共 {total} 个站点 · {moment}")
+        grouped: Dict[str, List[str]] = {}
         if failures:
             lines.append("")
             lines.append("失败：")
-            grouped: Dict[str, List[str]] = {}
             for item in failures:
                 category = self._failure_category(item)
                 grouped.setdefault(category, []).append(str(item.get("site") or "未知站点"))
@@ -2020,9 +2106,43 @@ class PTSiteSignIn(_PluginBase):
                 lines.append(f"· {category}：{'、'.join(shown)}{suffix}")
             if len(grouped) > NOTIFY_LIMIT:
                 lines.append(f"…另有 {len(grouped) - NOTIFY_LIMIT} 类失败，详见插件日志")
+        text = "\n".join(lines)
+        title = "PT站点签到"
+        extra_groups = max(0, len(grouped) - NOTIFY_LIMIT)
+        link = resolve_plugin_link(self.__class__.__name__)
+        rich_content = None
+        rich_vars: Optional[Dict[str, Any]] = None
+        try:
+            rich_content = build_notification_content(
+                signed=signed, login_ok=login_ok, total=total,
+                failure_count=len(failures), moment=moment,
+                grouped=grouped, extra_groups=extra_groups, link=link,
+            )
+            if rich_content is not None:
+                rich_vars = build_template_vars(
+                    signed=signed, login_ok=login_ok, total=total,
+                    failure_count=len(failures), moment=moment,
+                    grouped=grouped, extra_groups=extra_groups,
+                )
+        except Exception:
+            rich_content = None
+            rich_vars = None
+        if rich_content is not None and rich_vars is not None and can_post_rich(self.post_message):
+            extra: Dict[str, Any] = {
+                "rich_content": rich_content,
+                "notice_type": NOTICE_TYPE,
+                "template_vars": rich_vars,
+            }
+            if link:
+                extra["link"] = link
+            try:
+                self.post_message(mtype=NotificationType.SiteMessage,
+                                  title=title, text=text, **extra)
+                return
+            except Exception:
+                logger.warning("PT站点签到：富文本通知发送失败，已退回普通文本")
         self.post_message(mtype=NotificationType.SiteMessage,
-                          title="PT站点签到",
-                          text="\n".join(lines))
+                          title=title, text=text)
 
     @staticmethod
     def _is_failed(item: Dict[str, Any]) -> bool:

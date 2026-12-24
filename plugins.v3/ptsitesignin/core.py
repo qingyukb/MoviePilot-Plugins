@@ -2670,7 +2670,8 @@ def run_site_module(site: Mapping[str, Any], timeout: int = 30,
     module_site = dict(site)
     if account:
         module_site.update(account)
-    context = api.SignContext(module_site, timeout=timeout, proxies=proxies, logger=logger)
+    context = api.SignContext(module_site, timeout=timeout, proxies=proxies, logger=logger,
+                              rule=rule)
     ok, message = api.sign_via_module(module, module_site, context)
     if ok:
         return SignResult("already" if "已签到" in message else "success", message or "签到成功")
@@ -2694,7 +2695,8 @@ def run_site_module_login(site: Mapping[str, Any], timeout: int = 30,
     module_site = dict(site)
     if account:
         module_site.update(account)
-    context = api.SignContext(module_site, timeout=timeout, proxies=proxies, logger=logger)
+    context = api.SignContext(module_site, timeout=timeout, proxies=proxies, logger=logger,
+                              rule=rule)
     try:
         ok, message = module().login(module_site, context)
     except Exception:

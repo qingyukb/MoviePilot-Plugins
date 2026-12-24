@@ -533,6 +533,30 @@ class PagePluginTests(unittest.TestCase):
         self.assertIn(".ptsignin-table th:nth-child(1),.ptsignin-table td:nth-child(1){width:30%}", style)
         self.assertIn("-webkit-line-clamp:3", style)
 
+    def test_app_native_sheet_and_safe_area_adaptation(self):
+        """App 原生 Sheet 去内层卡片边框，配置表单避让底部安全区。"""
+        for module in PLUGINS:
+            with self.subTest(plugin=module.__name__):
+                style = module.PAGE_STYLE
+                self.assertIn(
+                    "html[data-native-chrome='active'][data-native-sheet] .ptsignin-page{", style)
+                self.assertIn("background:transparent;border-radius:0", style)
+                self.assertIn("calc(12px + var(--native-bottom, 0px))", style)
+                self.assertIn("@media (max-width:420px)", style)
+
+                plugin = module.PTSiteSignIn.__new__(module.PTSiteSignIn)
+                plugin._data = {}
+                plugin._site_ids = []
+                plugin._login_site_ids = []
+                plugin._all_sites = False
+                plugin._all_login_sites = False
+                form, _ = plugin.get_form()
+                forms = nodes(form, "VForm")
+                self.assertEqual(len(forms), 1)
+                props = forms[0]["props"]
+                self.assertEqual(props.get("class"), "ptsignin-form")
+                self.assertIn("var(--native-bottom", props["style"]["paddingBottom"])
+
     def test_signin_result_prefers_bonus_field(self):
         latest = [{"site": "观众", "status": "success", "message": "签到成功（65,）",
                    "bonus": "获得 65", "ran_at": self._today("03:20:02"), "engine": "http"}]
@@ -1004,6 +1028,9 @@ class StageAboveFormTests(unittest.TestCase):
                     dialogs = nodes(form, "VDialog")
                     self.assertEqual(len(dialogs), 1)
                     self.assertEqual(dialogs[0]["props"].get("model"), "stageabove_dialog")
+                    self.assertTrue(dialogs[0]["props"].get("scrollable"))
+                    self.assertEqual(
+                        dialogs[0]["props"].get("aria-label"), "StageAbove 账号密码登录")
                     self.assertIn("StageAbove 账号密码登录", str(dialogs[0]))
                     text_fields = {node["props"].get("model"): node["props"]
                                    for node in nodes(dialogs[0], "VTextField")}
@@ -1050,6 +1077,97 @@ class StageAboveFormTests(unittest.TestCase):
                 self.assertEqual(row["login"], "账号密码登录")
                 self.assertEqual(run.call_args.args[0]["username"], "demo-user")
                 self.assertEqual(run.call_args.args[0]["password"], "demo-pass")
+
+
+class PiggoFormTests(unittest.TestCase):
+    """猪猪配置项与本地浏览器账号登录入口。"""
+
+    @staticmethod
+    def _piggo_site():
+        site = _Site(11, "猪猪", cookie="")
+        site.url = "https://piggo.me/"
+        site.domain = "piggo.me"
+        site.apikey = None
+        site.token = None
+        return site
+
+    @staticmethod
+    def _plugin(module, **config):
+        plugin = module.PTSiteSignIn.__new__(module.PTSiteSignIn)
+        module.PTSiteSignIn.init_plugin(plugin, config)
+        return plugin
+
+    def test_piggo_option_and_account_fields(self):
+        original = list(SITES)
+        try:
+            SITES[:] = [self._piggo_site(), _Site(12, "普通站点")]
+            for module in PLUGINS:
+                with self.subTest(plugin=module.__name__):
+                    plugin = self._plugin(module, enabled=False)
+                    form, model = plugin.get_form()
+                    selects = {node["props"].get("model"): node["props"]
+                               for node in nodes(form, "VSelect")}
+                    values = [item["value"] for item in selects["site_ids"]["items"]]
+                    self.assertIn(11, values)
+                    text_fields = {node["props"].get("model"): node["props"]
+                                   for node in nodes(form, "VTextField")}
+                    self.assertIn("piggo_username", text_fields)
+                    self.assertIn("piggo_password", text_fields)
+                    self.assertEqual(text_fields["piggo_password"].get("type"), "password")
+                    shown_rows = [node.get("props", {}).get("show", "")
+                                  for node in nodes(form, "VRow")]
+                    self.assertTrue(any("site_ids" in text and "login_site_ids" in text
+                                        for text in shown_rows))
+                    self.assertEqual(model["piggo_username"], "")
+                    self.assertEqual(model["piggo_password"], "")
+        finally:
+            SITES[:] = original
+
+    def test_piggo_credentials_config_and_site_injection(self):
+        for module in PLUGINS:
+            with self.subTest(plugin=module.__name__):
+                plugin = self._plugin(module, enabled=False,
+                                      piggo_username="demo-user",
+                                      piggo_password="demo-pass")
+                config = plugin._config()
+                self.assertEqual(config["piggo_username"], "demo-user")
+                self.assertEqual(config["piggo_password"], "demo-pass")
+                info = plugin._site_dict(self._piggo_site())
+                self.assertEqual(info["username"], "demo-user")
+                self.assertEqual(info["password"], "demo-pass")
+                self.assertEqual(info["piggo_username"], "demo-user")
+                self.assertEqual(info["piggo_password"], "demo-pass")
+
+    def test_piggo_skips_generic_login_and_activity_http(self):
+        for module in PLUGINS:
+            with self.subTest(plugin=module.__name__):
+                plugin = self._plugin(module, enabled=False)
+                plugin._run_id = 1
+                plugin._timeout = 30
+                plugin._read_activity = True
+                plugin._proxies_for = lambda info: None
+                info = {"id": 11, "name": "猪猪", "url": "https://piggo.me/",
+                        "domain": "piggo.me", "username": "demo-user",
+                        "password": "demo-pass"}
+                outcome = module.SignResult("success", "本地浏览器：签到成功")
+                with mock.patch.object(module, "site_login",
+                                       side_effect=AssertionError("不应走通用 NexusPHP 登录")), \
+                        mock.patch.object(module, "run_site_module", return_value=outcome) as run, \
+                        mock.patch.object(plugin, "_read_site_activity",
+                                          return_value=("", "")) as activity:
+                    row = plugin._sign_one(info, {}, None, run_id=1, allowed_site_ids={11})
+                self.assertEqual(row["status"], "success")
+                self.assertEqual(row["login"], "账号密码登录")
+                self.assertEqual(run.call_args.args[0]["username"], "demo-user")
+                self.assertEqual(run.call_args.args[0]["password"], "demo-pass")
+                activity.assert_called_once()
+
+                with mock.patch.object(module, "read_activity",
+                                       side_effect=AssertionError("不应发起 HTTP 动向请求")):
+                    text, source = plugin._read_site_activity(
+                        {"id": 11, "name": "猪猪", "url": "https://piggo.me/", "cookie": "c=1"},
+                        {"skip_activity": True}, run_id=1, allowed_site_ids={11})
+                self.assertEqual((text, source), ("", ""))
 
 
 if __name__ == "__main__":

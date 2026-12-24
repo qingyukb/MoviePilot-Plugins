@@ -108,6 +108,13 @@ M-Team → 安全設置 → 兩步驗證 → 关闭。之后插件只用账号�
 - 一行账号信息：账号名 · 最近动向 · 上次登录 · 统计更新时间
 - 最近 10 次保活记录：时间 + 成功/失败 + 说明
 
+## 通知与 App
+
+- MoviePilot 3.3.6+ 会同时发送结构化富文本通知，并在通知模板设置中提供「馒头保活结果」类型和预览样本。
+- 模板可使用 `ok`、`status_text`、`run_time`、`message`、`ratio`、`bonus`、`uploaded`、`downloaded`、`activity`、`ratio_warning`、`ratio_warn` 变量。
+- 旧版 MoviePilot 或不支持富文本的渠道会自动退回原有纯文本通知。
+- 配置页与详情页已适配 MoviePilot-App 原生 Sheet、窄屏布局和底部安全区。
+
 ## 常见问题
 
 **提示「站点要求邮箱验证码（风控触发）」**

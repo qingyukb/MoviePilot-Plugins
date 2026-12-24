@@ -3,7 +3,7 @@
     "name": "PT站点签到",
     "description": "PT 站点自动签到，支持 Cookie 登录并读取最近动向；验证码或 Cloudflare 可按规则改用浏览器。",
     "labels": "站点,签到",
-    "version": "2.1.17",
+    "version": "2.2.0",
     "icon": "https://raw.githubusercontent.com/qingyukb/MoviePilot-Plugins/main/icons/ptsignin.png",
     "author": "qingyukb",
     "level": 2,
@@ -12,6 +12,7 @@
     "v2": true,
     "system_version": ">=2.0.0,<3.0.0",
     "history": {
+      "v2.2.0": "新增猪猪（piggo.me）本地 CloakBrowser 签到，以及 Vc-lib、思齐、NovaHD 图片验证码规则；猪猪支持 Cookie/账号登录、日历确认与广告访问；适配 MoviePilot-App 界面并接入 MoviePilot 3.3.6 富文本通知与模板预览。",
       "v2.1.17": "StageAbove 支持账号密码登录与验证码识别，选中站点时弹窗填写账号密码；兼容 Cookie Token 签到。",
       "v2.1.16": "新增 StageAbove（stageabove.top）API 签到，支持 Cookie Token、PoW 工作量证明和图片验证码。",
       "v2.1.15": "新增樱花PT图片验证码签到规则。",
@@ -28,12 +29,13 @@
     "name": "馒头保活",
     "description": "定时用真实浏览器登录 M-Team（馒头，账号密码 + TOTP），避免连续 40 天不登录被删号；顺带用 API Key 读取分享率、上传下载与魔力。",
     "labels": "站点,保活",
-    "version": "1.3.8",
+    "version": "1.4.0",
     "icon": "https://raw.githubusercontent.com/qingyukb/MoviePilot-Plugins/main/icons/mteamalive.png",
     "author": "qingyukb",
     "level": 1,
     "release": false,
     "history": {
+      "v1.4.0": "适配 MoviePilot-App 原生界面，并接入 MoviePilot 3.3.6 富文本通知与模板预览。",
       "v1.3.8": "重做配置页分区并精简提示；站点地址和 API Key 改为从 MoviePilot 站点管理读取；分享率提醒默认值改为 7；规范化一次性任务和本地浏览器生命周期。",
       "v1.3.7": "修复已安装插件的详情页图标：插件类改用完整图标 URL，不再依赖 /public/plugin_icon 手动复制。"
     },
